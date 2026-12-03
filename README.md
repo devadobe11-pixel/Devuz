@@ -1,12 +1,14 @@
-# Seyir
+# Devuz
 
 **English** · [Türkçe](README.tr.md)
 
-**Seyir is a plugin-based desktop media app for Windows and Linux.** You add plugin repositories, browse and search
+> Maintained fork of [fatihozpolat/seyir](https://github.com/fatihozpolat/seyir), customized with Windows borderless fullscreen (`F11`), expanded CloudStream `.cs3` desktop shims & bytecode compatibility fixes, and an optional tip jar.
+
+**Devuz is a plugin-based desktop media app for Windows and Linux.** You add plugin repositories, browse and search
 every installed provider at once, and play movies, TV series and live channels in mpv or cast them to Google TV and
 Chromecast. It runs CloudStream-compatible plugins, including CloudStream `.cs3` files (experimental).
 
-Seyir is written in Kotlin with Compose Desktop. The app contains no site code of its own: what you can watch depends
+Devuz is written in Kotlin with Compose Desktop. The app contains no site code of its own: what you can watch depends
 entirely on the plugins you install. Plugins use the CloudStream plugin API, so most CloudStream providers can be
 ported with little or no change to their source. Plugins live in separate repositories that you add yourself.
 
@@ -46,22 +48,19 @@ ported with little or no change to their source. Plugins live in separate reposi
 
 ## Installation
 
-Packages are published on the [GitHub Releases](https://github.com/fatihozpolat/seyir/releases) page of this
-repository.
+Builds and source code live at [devadobe11-pixel/devuz](https://github.com/devadobe11-pixel/devuz).
 
-v1.0.0 ships Windows packages only; the Linux packages below will be added once they are verified. Until then
-Seyir can be run from source on Linux (see "Building from source" below).
+You can run or package Devuz directly from source (see "Building from source" below).
 
 | System | Package | Notes |
 |---|---|---|
 | Windows 10/11 | `.msi` or `.exe` | Installs per user, no administrator rights needed. **mpv is bundled.** |
-| Debian / Ubuntu | `.deb` | `sudo apt install ./seyir_*.deb` (declares mpv as a dependency; apt installs it) |
-| Fedora | `.rpm` | `sudo dnf install ./seyir-*.rpm` (requires mpv, which comes from RPM Fusion on Fedora) |
-| Other Linux | `seyir-linux-x64.tar.gz` | Extract and run `Seyir/bin/Seyir`. Install mpv with your package manager. |
+| Debian / Ubuntu | `.deb` | `sudo apt install ./devuz_*.deb` (declares mpv as a dependency; apt installs it) |
+| Fedora | `.rpm` | `sudo dnf install ./devuz-*.rpm` (requires mpv, which comes from RPM Fusion on Fedora) |
+| Other Linux | `devuz-linux-x64.tar.gz` | Extract and run `Devuz/bin/Devuz`. Install mpv with your package manager. |
 
 Windows packages are not code-signed; if SmartScreen shows "Windows protected your PC" on first install, choose
-**More info → Run anyway**. Later updates come through the app and are verified with Seyir's own signature
-(Ed25519, `SHA256SUMS.sig`); an update whose signature does not match is not installed.
+**More info → Run anyway**. On this fork, upstream automatic self-updates are disabled by default so custom fixes are not overwritten.
 
 On Linux install mpv with your package manager (`sudo apt install mpv`). Downloading HLS streams needs `ffmpeg` on
 `PATH`. Cloudflare solving needs Edge, Chrome, Chromium or Brave.
@@ -208,12 +207,12 @@ scripts/          fetch-mpv.ps1 (downloads the mpv bundled in the Windows packag
 
 ## Credits
 
-- [CloudStream](https://github.com/recloudstream/cloudstream) (recloudstream): the plugin API and `library-jvm` that
-  Seyir builds on.
+- [Seyir](https://github.com/fatihozpolat/seyir) (`fatihozpolat`): the original upstream application that Devuz forks.
+- [CloudStream](https://github.com/recloudstream/cloudstream) (recloudstream): the plugin API and `library-jvm`.
 - [mpv](https://mpv.io): playback.
 - [Inter](https://rsms.me/inter/) (SIL OFL 1.1): the interface font.
 
 ## License
 
-Seyir is licensed under the GNU General Public License v3.0 (see [LICENSE](LICENSE)). Third-party components and their
+Devuz is licensed under the GNU General Public License v3.0 (see [LICENSE](LICENSE)). Third-party components and their
 licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

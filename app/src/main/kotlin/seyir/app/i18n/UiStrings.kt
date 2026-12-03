@@ -352,6 +352,12 @@ abstract class UiStrings {
     abstract val openLogFolder: String
     abstract val sectionData: String
     abstract val dataFolder: String
+    abstract val supportPill: String
+    abstract val sectionSupport: String
+    abstract val supportTitle: String
+    abstract val supportHint: String
+    abstract val copy: String
+    abstract val copied: String
 
     // ---- Eklenti seçim penceresi (depo eklenince) ----
     abstract fun pickerSubtitle(total: Int, installed: Int): String

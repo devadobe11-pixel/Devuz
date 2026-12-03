@@ -1,8 +1,10 @@
-# Seyir
+# Devuz
 
 [English](README.md) · **Türkçe**
 
-**Seyir, Windows ve Linux için eklenti tabanlı bir masaüstü medya uygulamasıdır.** Eklenti depoları eklenir, kurulu
+> Bu depo [fatihozpolat/seyir](https://github.com/fatihozpolat/seyir) projesinin çatallanmış sürümüdür; Windows çerçevesiz tam ekran (`F11`), genişletilmiş CloudStream `.cs3` uyumluluğu ve isteğe bağlı destek kartı eklenmiştir.
+
+**Devuz, Windows ve Linux için eklenti tabanlı bir masaüstü medya uygulamasıdır.** Eklenti depoları eklenir, kurulu
 bütün sağlayıcılarda birlikte gezinilip aranır; filmler, diziler ve canlı kanallar mpv'de oynatılır ya da Google TV ve
 Chromecast'e gönderilir. CloudStream uyumlu eklentileri, deneysel olarak CloudStream'in `.cs3` dosyalarını da çalıştırır.
 
@@ -46,21 +48,19 @@ depolarda durur ve depoları kullanıcı kendisi ekler.
 
 ## Kurulum
 
-Paketler bu deponun [GitHub Releases](https://github.com/fatihozpolat/seyir/releases) sayfasında yayımlanır.
+Kaynak kod ve derlemeler [devadobe11-pixel/devuz](https://github.com/devadobe11-pixel/devuz) deposunda yer alır.
 
-v1.0.0 yalnız Windows paketleriyle çıktı; Linux paketleri (aşağıdaki satırlar) doğrulandıktan sonra eklenecek.
-Şimdilik Linux'ta kaynaktan çalıştırılabilir (aşağıda "Kaynaktan derleme").
+Şimdilik kaynaktan çalıştırılabilir veya paketlenebilir (aşağıda "Kaynaktan derleme").
 
 | Sistem | Paket | Not |
 |---|---|---|
 | Windows 10/11 | `.msi` veya `.exe` | Kullanıcıya kurulur, yönetici gerekmez. **mpv içinde gelir.** |
-| Debian / Ubuntu | `.deb` | `sudo apt install ./seyir_*.deb` (mpv bağımlılık olarak bildirilir, apt kurar) |
-| Fedora | `.rpm` | `sudo dnf install ./seyir-*.rpm` (mpv gerekir; Fedora'da RPM Fusion deposundan gelir) |
-| Diğer Linux | `seyir-linux-x64.tar.gz` | Açıp `Seyir/bin/Seyir` çalıştırın. mpv'yi paket yöneticisinden kurun. |
+| Debian / Ubuntu | `.deb` | `sudo apt install ./devuz_*.deb` (mpv bağımlılık olarak bildirilir, apt kurar) |
+| Fedora | `.rpm` | `sudo dnf install ./devuz-*.rpm` (mpv gerekir; Fedora'da RPM Fusion deposundan gelir) |
+| Diğer Linux | `devuz-linux-x64.tar.gz` | Açıp `Devuz/bin/Devuz` çalıştırın. mpv'yi paket yöneticisinden kurun. |
 
 Windows paketleri kod imzası taşımaz; ilk kurulumda SmartScreen "Windows bilgisayarınızı korudu" uyarısı çıkarsa
-**Ek bilgi → Yine de çalıştır** deyin. Sonraki güncellemeler uygulama içinden gelir ve Seyir'in kendi imzasıyla
-(Ed25519, `SHA256SUMS.sig`) doğrulanır; imza uymazsa kurulmaz.
+**Ek bilgi → Yine de çalıştır** deyin. Bu çatalda otomatik üst kaynak güncellemeleri varsayılan olarak kapalıdır.
 
 Linux'ta mpv'yi paket yöneticisiyle kurun (`sudo apt install mpv`). HLS akışlarını indirmek için `ffmpeg` PATH'te olmalıdır.
 Cloudflare çözümü için Edge, Chrome, Chromium veya Brave kurulu olmalıdır.
@@ -209,12 +209,12 @@ scripts/          fetch-mpv.ps1 (Windows paketine gömülen mpv'yi indirir)
 
 ## Emeği geçenler
 
-- [CloudStream](https://github.com/recloudstream/cloudstream) (recloudstream): Seyir'in dayandığı eklenti API'si ve
-  `library-jvm`.
+- [Seyir](https://github.com/fatihozpolat/seyir) (`fatihozpolat`): Devuz'un çatallandığı özgün proje.
+- [CloudStream](https://github.com/recloudstream/cloudstream) (recloudstream): eklenti API'si ve `library-jvm`.
 - [mpv](https://mpv.io): oynatma.
 - [Inter](https://rsms.me/inter/) (SIL OFL 1.1): arayüz yazı tipi.
 
 ## Lisans
 
-Seyir, GNU Genel Kamu Lisansı sürüm 3 (GPL-3.0) ile lisanslıdır ([LICENSE](LICENSE) dosyasına bakın). Üçüncü taraf
+Devuz, GNU Genel Kamu Lisansı sürüm 3 (GPL-3.0) ile lisanslıdır ([LICENSE](LICENSE) dosyasına bakın). Üçüncü taraf
 bileşenler ve lisansları [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) dosyasında listelenir.

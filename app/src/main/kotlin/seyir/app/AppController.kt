@@ -63,11 +63,25 @@ class AppController(parentScope: CoroutineScope) {
     var searchFocusTick by mutableIntStateOf(0)
         private set
 
+    var supportFocusTick by mutableIntStateOf(0)
+        private set
+    private var pendingSupportScroll = false
+
     /** Arama ekranını açar (açıksa yalnız kutuya odaklanır). */
     fun openSearch() {
         if (navigator.current != Screen.Search) navigator.root(Screen.Search)
         searchFocusTick++
     }
+
+    /** Ayarlar ekranını açar ve destek bölümüne kaydırır. */
+    fun openSupport() {
+        pendingSupportScroll = true
+        if (navigator.current != Screen.Settings) navigator.root(Screen.Settings)
+        supportFocusTick++
+    }
+
+    fun consumeSupportScroll(): Boolean =
+        pendingSupportScroll.also { pendingSupportScroll = false }
 
     var settings by mutableStateOf(settingsStore.current)
         private set

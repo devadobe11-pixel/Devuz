@@ -345,6 +345,12 @@ object EnglishStrings : UiStrings() {
     override val openLogFolder = "Open log folder"
     override val sectionData = "Data"
     override val dataFolder = "Data folder"
+    override val supportPill = "Support"
+    override val sectionSupport = "Support Devuz"
+    override val supportTitle = "Optional tip — buy me a coffee"
+    override val supportHint = "Donation is completely optional, never forced. A small tip buys me a coffee and supports updates."
+    override val copy = "Copy"
+    override val copied = "Copied"
 
     // ---- Plugin picker ----
     override fun pickerSubtitle(total: Int, installed: Int) = (if (total == 1) "1 plugin" else "$total plugins") + if (installed > 0) " · $installed installed" else ""

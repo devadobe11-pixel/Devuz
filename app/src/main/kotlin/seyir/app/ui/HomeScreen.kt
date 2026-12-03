@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tv
@@ -243,6 +244,8 @@ fun HomeScreen(controller: AppController) {
         ) {
             Text(t.navHome, style = MaterialTheme.typography.titleSmall, color = SeyirColors.text)
             Spacer(Modifier.weight(1f))
+            SupportPill(t.supportPill) { controller.openSupport() }
+            Spacer(Modifier.width(8.dp))
             ProviderPicker(candidates, selected) { api -> controller.updateSettings { it.copy(homeProvider = api.name) } }
             Spacer(Modifier.width(8.dp))
             Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
@@ -426,6 +429,28 @@ private fun ContinueRow(controller: AppController) {
                 },
             )
         }
+    }
+}
+
+/** Destek düğmesi: sağlayıcı seçicinin hemen solunda duran yarı saydam hap. */
+@Composable
+internal fun SupportPill(label: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier.height(40.dp).clip(shape)
+            .background(if (hovered) SeyirColors.surfaceHigh else SeyirColors.surface.copy(alpha = 0.86f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .focusRing(interaction, shape)
+            .hoverable(interaction)
+            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.LocalCafe, null, Modifier.size(16.dp), tint = SeyirColors.accent)
+        Spacer(Modifier.width(7.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = SeyirColors.text)
     }
 }
 

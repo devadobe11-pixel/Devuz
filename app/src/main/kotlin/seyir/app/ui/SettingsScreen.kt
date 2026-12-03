@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material3.DropdownMenu
@@ -37,16 +38,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import seyir.app.AppController
 import seyir.app.i18n.I18n
 import seyir.app.i18n.LocalStrings
@@ -54,6 +59,16 @@ import seyir.core.AppDirs
 import seyir.core.hls.QualityPreference
 import seyir.core.net.DohProvider
 import java.awt.Desktop
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
+
+internal data class DonationAddress(val network: String, val address: String)
+
+internal val DONATION_ADDRESSES = listOf(
+    DonationAddress("USDT (BEP-20)", "0x02fe87a21993220c9b6de6a19c6fd29c314739b3"),
+    DonationAddress("USDT (TRC-20)", "TECtDAZ94c5yBGW2oAaUMCspRejdvkbHLZ"),
+    DonationAddress("LTC", "LUdxvLQvND2j6uNQZxy1dTYriVbh9GNusr"),
+)
 
 @Composable
 fun SettingsScreen(controller: AppController) {
@@ -87,6 +102,11 @@ fun SettingsScreen(controller: AppController) {
 
     Box(Modifier.fillMaxSize()) {
         val scroll = rememberScrollState()
+        LaunchedEffect(controller.supportFocusTick) {
+            if (!controller.consumeSupportScroll()) return@LaunchedEffect
+            snapshotFlow { scroll.maxValue }.first { it < Int.MAX_VALUE }
+            scroll.animateScrollTo(scroll.maxValue)
+        }
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             // Başlık satırı içerik sütunuyla aynı genişlikte; Kaydet panellerin sağ kenarına oturur
             Box(Modifier.widthIn(max = 920.dp + PageGutter * 2)) { ScreenHeader(t.navSettings) {
@@ -290,12 +310,46 @@ fun SettingsScreen(controller: AppController) {
                         SeyirButton(t.openFolder, { openFolder(AppDirs.data) }, icon = Icons.Rounded.FolderOpen)
                     }
                 }
+
+                SupportSection()
                 Spacer(Modifier.height(48.dp))
             }
         }
         ScrollBar(scroll)
     }
 }
+
+@Composable
+internal fun SupportSection(onCopy: (String) -> Boolean = ::copyToClipboard) {
+    val t = LocalStrings.current
+    Section(t.sectionSupport) {
+        var copiedNetwork by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(copiedNetwork) {
+            if (copiedNetwork == null) return@LaunchedEffect
+            delay(2_000L)
+            copiedNetwork = null
+        }
+        LabelColumn(t.supportTitle, t.supportHint, Modifier.fillMaxWidth())
+        for (entry in DONATION_ADDRESSES) {
+            Divider()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LabelColumn(entry.network, entry.address, Modifier.weight(1f))
+                Spacer(Modifier.width(16.dp))
+                val isCopied = copiedNetwork == entry.network
+                SeyirButton(
+                    if (isCopied) t.copied else t.copy,
+                    { if (onCopy(entry.address)) copiedNetwork = entry.network },
+                    kind = if (isCopied) ButtonKind.Primary else ButtonKind.Secondary,
+                    icon = if (isCopied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                )
+            }
+        }
+    }
+}
+
+private fun copyToClipboard(text: String): Boolean = runCatching {
+    Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+}.isSuccess
 
 /** Klasörü sistemin dosya yöneticisinde açar; `Desktop` yoksa (bazı Linux ortamları) `xdg-open` denenir. */
 private fun openFolder(dir: java.io.File) {

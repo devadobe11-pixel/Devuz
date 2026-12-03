@@ -293,7 +293,7 @@ private fun AppShell(controller: AppController, window: ComposeWindow, fullscree
     val navigator = controller.navigator
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize().background(SeyirColors.background)) {
-            NavRail(navigator)
+            NavRail(navigator, onBrandClick = controller::openSupport)
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     // Geri düğmesi içerikten önce kurulur ki Tab sırasında içerikten önce gelsin; zIndex
@@ -331,10 +331,13 @@ private fun AppShell(controller: AppController, window: ComposeWindow, fullscree
     }
 }
 
-/** Sol ray: üstte simge, ortada ana ekranlar, en altta Ayarlar. */
+/** Sol ray: üstte tıklanabilir simge (Destek'e gider), ortada ana ekranlar, en altta Ayarlar. */
 @Composable
-private fun NavRail(navigator: Navigator) {
+internal fun NavRail(navigator: Navigator, onBrandClick: () -> Unit) {
     val root = navigator.stack.first()
+    val brandInteraction = remember { MutableInteractionSource() }
+    val brandHovered by brandInteraction.collectIsHoveredAsState()
+    val brandShape = RoundedCornerShape(12.dp)
     Column(
         Modifier.fillMaxHeight().width(88.dp).background(SeyirColors.background)
             .drawBehind {
@@ -344,10 +347,20 @@ private fun NavRail(navigator: Navigator) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Image(painterResource("devuz-mark.png"), "Devuz", Modifier.size(32.dp))
-        Spacer(Modifier.height(6.dp))
-        Text("Devuz", style = MaterialTheme.typography.labelLarge, color = SeyirColors.text)
-        Spacer(Modifier.height(22.dp))
+        Column(
+            Modifier.width(72.dp).clip(brandShape)
+                .background(if (brandHovered) SeyirColors.surface else Color.Transparent)
+                .focusRing(brandInteraction, brandShape)
+                .hoverable(brandInteraction)
+                .clickable(brandInteraction, indication = null, role = Role.Button, onClick = onBrandClick)
+                .padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Image(painterResource("devuz-mark.png"), "Devuz", Modifier.size(32.dp))
+            Spacer(Modifier.height(6.dp))
+            Text("Devuz", style = MaterialTheme.typography.labelLarge, color = SeyirColors.text)
+        }
+        Spacer(Modifier.height(14.dp))
         navItems.forEach { item -> NavRailItem(item, root == item.screen) { navigator.root(item.screen) } }
         Spacer(Modifier.weight(1f))
         NavRailItem(settingsItem, root == settingsItem.screen) { navigator.root(settingsItem.screen) }

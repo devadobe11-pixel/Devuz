@@ -345,6 +345,12 @@ object TurkishStrings : UiStrings() {
     override val openLogFolder = "Günlük klasörünü aç"
     override val sectionData = "Veriler"
     override val dataFolder = "Veri klasörü"
+    override val supportPill = "Destek"
+    override val sectionSupport = "Devuz'a Destek"
+    override val supportTitle = "İsteğe bağlı bahşiş — bir kahve ısmarla"
+    override val supportHint = "Bağış tamamen isteğe bağlıdır, zorunlu değildir. Küçük bir destek bir kahve alır ve güncellemelere katkı sağlar."
+    override val copy = "Kopyala"
+    override val copied = "Kopyalandı"
 
     // ---- Eklenti seçim penceresi ----
     override fun pickerSubtitle(total: Int, installed: Int) = "$total eklenti" + if (installed > 0) " · $installed kurulu" else ""

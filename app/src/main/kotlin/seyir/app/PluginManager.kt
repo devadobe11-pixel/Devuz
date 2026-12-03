@@ -326,7 +326,6 @@ class PluginManager(
         cachedCompatibility(entry)?.let { return it }
         val report = withContext(Dispatchers.IO) {
             val tmp = File.createTempFile("seyir-denetim-", ".tmp")
-            var converted: File? = null
             try {
                 if (UrlPolicy.isLocalPath(entry.url)) {
                     UrlPolicy.toFile(entry.url).copyTo(tmp, overwrite = true)
@@ -335,13 +334,9 @@ class PluginManager(
                     if (!response.isSuccessful) throw IllegalStateException(I18n.current.pluginDownloadFailed(response.code))
                     response.body.byteStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
                 }
-                if (isAndroidPlugin(tmp)) {
-                    converted = File.createTempFile("seyir-denetim-", ".jar").also { Cs3Converter.convert(tmp, it) }
-                }
-                PluginCompatibility.check(converted ?: tmp)
+                PluginCompatibility.check(tmp)
             } finally {
                 tmp.delete()
-                converted?.delete()
             }
         }
         compatibilityCache["${entry.url}#${entry.version}"] = report
@@ -350,6 +345,8 @@ class PluginManager(
 
     /** Bu kayıt için daha önce yapılmış uyumluluk denetiminin sonucu (yoksa null). */
     fun cachedCompatibility(entry: RepositoryPlugin): CompatibilityReport? = compatibilityCache["${entry.url}#${entry.version}"]
+
+    fun clearCompatibilityCache() = compatibilityCache.clear()
 
     /** Yüklü eklentiyi manifest adıyla bulur. */
     fun pluginNamed(name: String): LoadedPlugin? = loader.plugins.firstOrNull { it.manifest.name == name }

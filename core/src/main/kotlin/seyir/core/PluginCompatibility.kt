@@ -2,6 +2,18 @@ package seyir.core
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
+import com.googlecode.d2j.DexLabel
+import com.googlecode.d2j.DexType
+import com.googlecode.d2j.Field
+import com.googlecode.d2j.Method
+import com.googlecode.d2j.Proto
+import com.googlecode.d2j.reader.DexFileReader
+import com.googlecode.d2j.reader.Op
+import com.googlecode.d2j.visitors.DexClassVisitor
+import com.googlecode.d2j.visitors.DexCodeVisitor
+import com.googlecode.d2j.visitors.DexFileVisitor
+import com.googlecode.d2j.visitors.DexFieldVisitor
+import com.googlecode.d2j.visitors.DexMethodVisitor
 import com.lagradost.cloudstream3.plugins.BasePlugin
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
@@ -61,13 +73,16 @@ object PluginCompatibility {
         val referenced = HashSet<String>()
         var requiresResources = false
         ZipFile(jar).use { zip ->
-            val classEntries = zip.entries().asSequence()
-                .filter { !it.isDirectory && it.name.endsWith(".class") && !it.name.startsWith("META-INF/") }
+            val dexEntries = zip.entries().asSequence()
+                .filter { !it.isDirectory && DEX_ENTRY.matches(it.name) }
                 .toList()
-            classEntries.forEach { own += it.name.removeSuffix(".class") }
-            for (entry in classEntries) {
-                // Bozuk bir sınıf dosyası denetimin tamamını düşürmesin; o sınıf atlanır
-                runCatching { referenced += referencedClasses(zip.getInputStream(entry).use { it.readBytes() }) }
+            if (dexEntries.isNotEmpty()) {
+                for (entry in dexEntries) {
+                    val dexBytes = zip.getInputStream(entry).use { it.readBytes() }
+                    collectDexReferences(dexBytes, own, referenced)
+                }
+            } else {
+                collectJarReferences(zip, own, referenced)
             }
             requiresResources = zip.getEntry("manifest.json")?.let { entry ->
                 runCatching { zip.getInputStream(entry).use { mapper.readValue<BasePlugin.Manifest>(it).requiresResources == true } }
@@ -83,6 +98,90 @@ object PluginCompatibility {
             .toSortedSet()
             .toList()
         return CompatibilityReport(missing, requiresResources)
+    }
+
+    private val DEX_ENTRY = Regex("""classes\d*\.dex""")
+
+    private fun collectJarReferences(zip: ZipFile, own: MutableSet<String>, referenced: MutableSet<String>) {
+        val classEntries = zip.entries().asSequence()
+            .filter { !it.isDirectory && it.name.endsWith(".class") && !it.name.startsWith("META-INF/") }
+            .toList()
+        classEntries.forEach { own += it.name.removeSuffix(".class") }
+        for (entry in classEntries) {
+            // Bozuk bir sınıf dosyası denetimin tamamını düşürmesin; o sınıf atlanır
+            runCatching { referenced += referencedClasses(zip.getInputStream(entry).use { it.readBytes() }) }
+        }
+    }
+
+    /** CloudStream `.cs3` içindeki `classes.dex`'i bytecode'a çevirmeden (dex2jar/IR olmadan) doğrudan tarar. */
+    private fun collectDexReferences(dexBytes: ByteArray, own: MutableSet<String>, referenced: MutableSet<String>) {
+        val codeVisitor = object : DexCodeVisitor() {
+            override fun visitTypeStmt(op: Op, a: Int, b: Int, type: String) = addDexType(type, referenced)
+            override fun visitFilledNewArrayStmt(op: Op, args: IntArray, type: String) = addDexType(type, referenced)
+            override fun visitConstStmt(op: Op, ra: Int, value: Any?) {
+                if (value is DexType) addDexType(value.desc, referenced)
+            }
+            override fun visitFieldStmt(op: Op, a: Int, b: Int, field: Field) {
+                addDexType(field.owner, referenced)
+                addDexType(field.type, referenced)
+            }
+            override fun visitMethodStmt(op: Op, args: IntArray, method: Method) {
+                addDexType(method.owner, referenced)
+                method.parameterTypes?.forEach { addDexType(it, referenced) }
+                addDexType(method.returnType, referenced)
+            }
+            override fun visitMethodStmt(op: Op, args: IntArray, method: Method, proto: Proto) {
+                addDexType(method.owner, referenced)
+                method.parameterTypes?.forEach { addDexType(it, referenced) }
+                addDexType(method.returnType, referenced)
+                proto.parameterTypes?.forEach { addDexType(it, referenced) }
+                addDexType(proto.returnType, referenced)
+            }
+            override fun visitTryCatch(start: DexLabel, end: DexLabel, handler: Array<DexLabel>, types: Array<String?>) {
+                types.forEach { addDexType(it, referenced) }
+            }
+        }
+        val methodVisitor = object : DexMethodVisitor() {
+            override fun visitCode(): DexCodeVisitor = codeVisitor
+        }
+        val classVisitor = object : DexClassVisitor() {
+            override fun visitField(accessFlags: Int, field: Field, value: Any?): DexFieldVisitor? {
+                addDexType(field.owner, referenced)
+                addDexType(field.type, referenced)
+                if (value is DexType) addDexType(value.desc, referenced)
+                return null
+            }
+            override fun visitMethod(accessFlags: Int, method: Method): DexMethodVisitor {
+                addDexType(method.owner, referenced)
+                method.parameterTypes?.forEach { addDexType(it, referenced) }
+                addDexType(method.returnType, referenced)
+                return methodVisitor
+            }
+        }
+        val fileVisitor = object : DexFileVisitor() {
+            override fun visit(accessFlags: Int, className: String, superName: String?, interfaceNames: Array<String>?): DexClassVisitor? {
+                val internal = dexToInternalName(className) ?: return null
+                if (Cs3Converter.isReplacedAndroidBundle(internal)) return null
+                own += internal
+                addDexType(superName, referenced)
+                interfaceNames?.forEach { addDexType(it, referenced) }
+                return classVisitor
+            }
+        }
+        DexFileReader(dexBytes).accept(
+            fileVisitor,
+            DexFileReader.SKIP_DEBUG or DexFileReader.SKIP_ANNOTATION or DexFileReader.SKIP_FIELD_CONSTANT,
+        )
+    }
+
+    private fun dexToInternalName(desc: String?): String? =
+        if (desc != null && desc.startsWith('L') && desc.endsWith(';') && desc.length > 2) desc.substring(1, desc.length - 1)
+        else null
+
+    private fun addDexType(desc: String?, into: MutableSet<String>) {
+        if (desc.isNullOrEmpty()) return
+        if (desc.indexOf('L') >= 0 && desc.endsWith(';')) addDescriptorClasses(desc, into)
+        else if ('/' in desc && !desc.startsWith('[')) into += desc
     }
 
     // Android UI/Compose/WebView-dialog classes used only by optional plugin settings dialogs or WebView fallbacks.

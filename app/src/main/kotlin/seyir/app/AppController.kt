@@ -244,7 +244,10 @@ class AppController(parentScope: CoroutineScope) {
         uiCrashTimes.addLast(now)
         while (uiCrashTimes.isNotEmpty() && now - uiCrashTimes.first() > 30_000) uiCrashTimes.removeFirst()
         linksRequest = null
-        if (uiCrashTimes.size >= 3) navigator.root(Screen.Home) else navigator.back()
+        pluginActions.pickerRepository = null
+        val fatalVm = isFatalVmError(error)
+        if (fatalVm) plugins.clearCompatibilityCache()
+        if (fatalVm || uiCrashTimes.size >= 3) navigator.root(Screen.Home) else navigator.back()
         uiError = I18n.current.uiCrashed
     }
 
@@ -263,3 +266,8 @@ class AppController(parentScope: CoroutineScope) {
         const val QUICK_PLAY_TIMEOUT_MS = 30_000L
     }
 }
+
+internal fun isFatalVmError(error: Throwable): Boolean =
+    generateSequence(error) { cause -> cause.cause?.takeIf { it !== cause } }
+        .take(16)
+        .any { it is VirtualMachineError }

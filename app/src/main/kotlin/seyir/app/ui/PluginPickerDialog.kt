@@ -103,7 +103,7 @@ fun PluginPickerDialog(
         var done = 0
         compatProgress = 0 to pending.size
         try {
-            val gate = Semaphore(3)
+            val gate = Semaphore(1)
             coroutineScope {
                 pending.forEach { entry ->
                     launch {

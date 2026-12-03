@@ -47,7 +47,7 @@ sourceSets.named("main") { resources.srcDir(generateVersion) }
 compose.desktop {
     application {
         mainClass = "seyir.app.MainKt"
-        jvmArgs += listOf("-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Xmx1g")
+        jvmArgs += listOf("-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Xmx2g")
 
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)

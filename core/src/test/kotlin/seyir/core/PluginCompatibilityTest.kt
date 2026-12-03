@@ -174,4 +174,81 @@ class PluginCompatibilityTest {
         val report = PluginCompatibility.check(jar)
         assertEquals(listOf("com.example.Object", "java.util.Nothing"), report.missingClasses)
     }
+
+    @Test
+    fun cs3ReadsClassesDexDirectlyWithoutDex2jar() {
+        val dex = minimalDex(
+            listOf(
+                "Ldemo/Cs3Plugin;" to "Ldemo/missing/SuperBase;",
+                "Lcom/phisher98/cf/Bypass;" to "Ldemo/ignored/CfOnly;",
+            ),
+        )
+        val cs3 = File(dir, "plugin-${System.nanoTime()}.cs3")
+        java.util.zip.ZipOutputStream(cs3.outputStream()).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry("classes.dex"))
+            zip.write(dex)
+            zip.closeEntry()
+            zip.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
+            zip.write("""{"name":"Cs3Demo","pluginClassName":"demo.Cs3Plugin"}""".toByteArray())
+            zip.closeEntry()
+        }
+        val report = PluginCompatibility.check(cs3)
+        assertFalse(report.compatible)
+        assertEquals(listOf("demo.missing.SuperBase"), report.missingClasses)
+    }
+
+    /** Builds a minimal valid DEX 035 payload containing class + superclass type references. */
+    private fun minimalDex(classes: List<Pair<String, String>>): ByteArray {
+        val types = classes.flatMap { listOf(it.first, it.second) }.distinct().sorted()
+        val stringData = types.map { it.toByteArray(Charsets.UTF_8) }
+        val stringIdsOff = 0x70
+        val typeIdsOff = stringIdsOff + types.size * 4
+        val classDefsOff = typeIdsOff + types.size * 4
+        val dataOff = classDefsOff + classes.size * 32
+        val dataBytes = java.io.ByteArrayOutputStream()
+        val stringItemOffsets = IntArray(types.size)
+        stringData.forEachIndexed { idx, utf8 ->
+            stringItemOffsets[idx] = dataOff + dataBytes.size()
+            dataBytes.write(types[idx].length) // ASCII test strings < 128 bytes
+            dataBytes.write(utf8)
+            dataBytes.write(0)
+        }
+        val data = dataBytes.toByteArray()
+        val total = dataOff + data.size
+        val buf = java.nio.ByteBuffer.allocate(total).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        buf.put("dex\n035\u0000".toByteArray(Charsets.US_ASCII))
+        buf.position(32)
+        buf.putInt(total)
+        buf.putInt(0x70)
+        buf.putInt(0x12345678)
+        buf.position(56)
+        buf.putInt(types.size); buf.putInt(stringIdsOff)
+        buf.putInt(types.size); buf.putInt(typeIdsOff)
+        buf.position(96)
+        buf.putInt(classes.size); buf.putInt(classDefsOff)
+        buf.putInt(data.size); buf.putInt(dataOff)
+        buf.position(stringIdsOff)
+        stringItemOffsets.forEach(buf::putInt)
+        buf.position(typeIdsOff)
+        types.indices.forEach(buf::putInt)
+        buf.position(classDefsOff)
+        classes.forEach { (cls, sup) ->
+            buf.putInt(types.indexOf(cls))
+            buf.putInt(1)
+            buf.putInt(types.indexOf(sup))
+            buf.putInt(0)
+            buf.putInt(-1)
+            buf.putInt(0)
+            buf.putInt(0)
+            buf.putInt(0)
+        }
+        buf.position(dataOff)
+        buf.put(data)
+        val raw = buf.array()
+        val sha1 = java.security.MessageDigest.getInstance("SHA-1").apply { update(raw, 32, total - 32) }.digest()
+        System.arraycopy(sha1, 0, raw, 12, 20)
+        val adler = java.util.zip.Adler32().apply { update(raw, 12, total - 12) }.value.toInt()
+        buf.putInt(8, adler)
+        return raw
+    }
 }

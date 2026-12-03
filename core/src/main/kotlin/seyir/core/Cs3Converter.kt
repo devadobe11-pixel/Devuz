@@ -72,6 +72,6 @@ object Cs3Converter {
     }
 
     // Replaced by parent-first desktop shims in :core so bundled Android Dialog/WebView helpers don't conflict.
-    private fun isReplacedAndroidBundle(entryName: String): Boolean =
+    internal fun isReplacedAndroidBundle(entryName: String): Boolean =
         entryName.startsWith("com/phisher98/cf/") || entryName.startsWith("com/phisher98/donation/")
 }

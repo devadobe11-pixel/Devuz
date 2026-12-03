@@ -207,17 +207,10 @@ private suspend fun probe(api: MainAPI, query: String?) {
 
 /** Bir eklenti dosyasının (.jar, .plugin ya da .cs3) Seyir'de çalışıp çalışmayacağını statik olarak denetler. */
 private fun compat(path: String) {
-    val file = File(path)
-    val isAndroid = runCatching { java.util.zip.ZipFile(file).use { it.getEntry("classes.dex") != null } }.getOrDefault(false)
-    val converted = if (isAndroid) File.createTempFile("seyir-cs3-", ".jar").also { seyir.core.Cs3Converter.convert(file, it) } else null
-    try {
-        val report = PluginCompatibility.check(converted ?: file)
-        out.println(if (report.compatible) "UYUMLU" else "UYUMSUZ")
-        if (report.requiresResources) out.println("Android arayüz kaynakları istiyor")
-        report.missingByPackage.forEach { (pkg, classes) -> out.println("  $pkg: ${classes.joinToString { it.substringAfterLast('.') }}") }
-    } finally {
-        converted?.delete()
-    }
+    val report = PluginCompatibility.check(File(path))
+    out.println(if (report.compatible) "UYUMLU" else "UYUMSUZ")
+    if (report.requiresResources) out.println("Android arayüz kaynakları istiyor")
+    report.missingByPackage.forEach { (pkg, classes) -> out.println("  $pkg: ${classes.joinToString { it.substringAfterLast('.') }}") }
 }
 
 /** Yerel aktarıcı (oynatma denemesi ve Cloudflare tarayıcısının tüneli için). */

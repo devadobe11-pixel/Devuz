@@ -7,9 +7,15 @@ import android.content.Context
  * `load(context)` içinde `registerMainAPI` / `registerExtractorAPI` çağırır.
  */
 abstract class Plugin : BasePlugin() {
+    var openSettings: ((Context) -> Unit)? = null
+
     /** Eklenti yüklenirken çağrılır. */
     @Throws(Throwable::class)
     open fun load(context: Context) {
         load()
+    }
+
+    companion object {
+        @JvmField val `$stable`: Int = 0
     }
 }

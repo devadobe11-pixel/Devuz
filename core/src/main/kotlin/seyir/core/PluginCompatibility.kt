@@ -78,11 +78,51 @@ object PluginCompatibility {
             .filter { it !in own }
             .filter { !resolver.exists(it) }
             .filter { !isDex2jarArtifact(it) }
+            .filter { !isOptionalAndroidUiClass(it) }
             .map { it.replace('/', '.') }
             .toSortedSet()
             .toList()
         return CompatibilityReport(missing, requiresResources)
     }
+
+    // Android UI/Compose/WebView-dialog classes used only by optional plugin settings dialogs or WebView fallbacks.
+    private val OPTIONAL_ANDROID_UI_PREFIXES = listOf(
+        "androidx/",
+        "com/google/android/material/",
+        "android/annotation/",
+        "android/view/",
+        "android/widget/",
+        "android/graphics/",
+        "android/animation/",
+        "android/text/",
+        "android/content/res/",
+        "android/content/DialogInterface",
+        "android/content/Intent",
+        "android/content/ClipData",
+        "android/content/ClipboardManager",
+        "android/content/ComponentName",
+        "android/content/pm/PackageManager",
+        "android/app/Dialog",
+        "android/app/AlertDialog",
+        "android/app/UiModeManager",
+        "android/app/ActivityManager",
+        "android/os/Handler",
+        "android/os/Looper",
+        "android/os/Bundle",
+        "android/os/Message",
+        "android/os/SystemClock",
+        "android/util/AttributeSet",
+        "android/util/DisplayMetrics",
+        "android/util/TypedValue",
+        "android/webkit/Web",
+        "android/webkit/ConsoleMessage",
+        "android/webkit/ValueCallback",
+        "android/webkit/DownloadListener",
+        "android/webkit/JsResult",
+    )
+
+    internal fun isOptionalAndroidUiClass(internalName: String): Boolean =
+        OPTIONAL_ANDROID_UI_PREFIXES.any { internalName.startsWith(it) }
 
     private val platformLoader: ClassLoader by lazy { ClassLoader.getPlatformClassLoader() }
 

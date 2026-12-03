@@ -85,7 +85,7 @@ fun main(args: Array<String>) {
                 when (command) {
                     "list" -> listProviders()
                     "home" -> home(provider(args))
-                    "search" -> printResults(provider(args).search(rest(args, 2)).orEmpty())
+                    "search" -> printResults(provider(args).search(rest(args, 2), 1)?.items.orEmpty())
                     "load" -> load(provider(args), rest(args, 2))
                     "links" -> links(provider(args), rest(args, 2))
                     "probe" -> probe(provider(args), args.drop(2).joinToString(" ").ifBlank { null })

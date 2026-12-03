@@ -115,10 +115,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindow
-import androidx.compose.ui.window.WindowPlacement
-import androidx.compose.ui.window.WindowState
 import kotlinx.coroutines.delay
 import seyir.app.AppController
+import seyir.app.FullscreenController
 import seyir.app.i18n.LocalStrings
 import seyir.app.i18n.UiStrings
 import seyir.app.player.EmbeddedPlayer
@@ -151,37 +150,31 @@ import kotlin.math.roundToInt
  * çizilir. Fare olayları o pencereye gelir; klavye ana pencerede kalır ([handlePlayerKey]).
  */
 @Composable
-fun PlayerScreen(controller: AppController, window: ComposeWindow, windowState: WindowState) {
+internal fun PlayerScreen(controller: AppController, window: ComposeWindow, fullscreen: FullscreenController) {
     val player = controller.playback.embedded
+    val restoreOnDispose = remember(fullscreen) { !fullscreen.isFullscreen }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         SwingPanel(background = Color.Black, factory = { player.surface.canvas }, modifier = Modifier.fillMaxSize())
     }
-    // Oynatıcı kapanırken tam ekrandan çıkılır
-    DisposableEffect(Unit) {
-        player.toggleFullscreen = { toggleFullscreen(player, windowState) }
+    // Oynatıcıda tam ekrana geçildiyse kapatırken pencere durumuna dönülür
+    DisposableEffect(fullscreen) {
+        player.toggleFullscreen = { fullscreen.toggle() }
+        player.exitFullscreen = { fullscreen.exit() }
         onDispose {
             player.toggleFullscreen = null
+            player.exitFullscreen = null
             player.menu = null
-            if (windowState.placement == WindowPlacement.Fullscreen) windowState.placement = player.placementBeforeFullscreen
+            if (restoreOnDispose) fullscreen.exit()
         }
     }
     ControlsWindow(player.surface.canvas, window) {
         PlayerControlsLayer(
             controller = controller,
             player = player,
-            fullscreen = windowState.placement == WindowPlacement.Fullscreen,
-            onToggleFullscreen = { toggleFullscreen(player, windowState) },
+            fullscreen = player.fullscreen,
+            onToggleFullscreen = { fullscreen.toggle() },
             owner = window,
         )
-    }
-}
-
-private fun toggleFullscreen(player: EmbeddedPlayer, windowState: WindowState) {
-    if (windowState.placement == WindowPlacement.Fullscreen) {
-        windowState.placement = player.placementBeforeFullscreen
-    } else {
-        player.placementBeforeFullscreen = windowState.placement
-        windowState.placement = WindowPlacement.Fullscreen
     }
 }
 
@@ -189,7 +182,7 @@ private fun toggleFullscreen(player: EmbeddedPlayer, windowState: WindowState) {
  * Oynatıcı açıkken ana pencerenin tuşları: oynat/duraklat, sarma, ses, tam ekran, bölüm geçişi. Arkadaki ekranlara
  * tuş gitmesin diye (Alt bileşimleri dışında) bütün tuşlar tüketilir.
  */
-fun handlePlayerKey(event: KeyEvent, controller: AppController, windowState: WindowState): Boolean {
+fun handlePlayerKey(event: KeyEvent, controller: AppController): Boolean {
     // Sistem ve pencere bileşimleri (Alt+F4, Ctrl+...) oynatıcıya değil pencereye kalır
     if (event.isAltPressed || event.isCtrlPressed) return false
     if (event.type != KeyEventType.KeyDown) return true
@@ -206,14 +199,14 @@ fun handlePlayerKey(event: KeyEvent, controller: AppController, windowState: Win
         Key.DirectionUp -> state?.let { controls.setVolume(it.volume + VOLUME_STEP) }
         Key.DirectionDown -> state?.let { controls.setVolume(it.volume - VOLUME_STEP) }
         Key.M -> state?.let { controls.setMuted(!it.muted) }
-        Key.F -> toggleFullscreen(player, windowState)
+        Key.F, Key.F11 -> player.toggleFullscreen?.invoke()
         Key.N -> if (event.isShiftPressed) controller.playback.playerPrevious() else controller.playback.playerNext()
         Key.MediaNext -> controller.playback.playerNext()
         Key.MediaPrevious -> controller.playback.playerPrevious()
         // Esc sırayla: açık menüyü kapatır, tam ekrandan çıkar, oynatıcıyı kapatır
         Key.Escape -> when {
             player.menu != null -> player.menu = null
-            windowState.placement == WindowPlacement.Fullscreen -> windowState.placement = player.placementBeforeFullscreen
+            player.fullscreen -> player.exitFullscreen?.invoke()
             else -> controller.playback.stop()
         }
         else -> Unit

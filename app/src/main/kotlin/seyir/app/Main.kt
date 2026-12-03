@@ -160,6 +160,7 @@ fun main() {
 
 @Composable
 private fun ApplicationScope.MainWindow(controller: AppController, state: WindowState) {
+    val fullscreenRef = remember { arrayOfNulls<FullscreenController>(1) }
     Window(
         onCloseRequest = {
             controller.shutdown()
@@ -168,18 +169,22 @@ private fun ApplicationScope.MainWindow(controller: AppController, state: Window
         state = state,
         title = "Seyir",
         icon = painterResource("seyir.png"),
-        // Önizleme aşaması: metin kutusundayken de çalışan bileşimler (Alt+Sol, Ctrl+F); oynatıcı açıkken bütün
+        // Önizleme aşaması: metin kutusundayken de çalışan bileşimler (Alt+Sol, Ctrl+F, F11); oynatıcı açıkken bütün
         // tuşlar oynatıcıya gider
         onPreviewKeyEvent = { event ->
             if (controller.playback.embedded.open) {
-                handlePlayerKey(event, controller, state)
+                handlePlayerKey(event, controller)
             } else {
-                controller.handleShortcut(event, preview = true)
+                controller.handleShortcut(event, preview = true) { fullscreenRef[0]?.toggle() }
             }
         },
         // Gelen aşama: Esc ve "/" yalnız alt bileşenler (menü, pencere, metin kutusu) tüketmediyse
-        onKeyEvent = { event -> controller.handleShortcut(event, preview = false) },
+        onKeyEvent = { event -> controller.handleShortcut(event, preview = false) { fullscreenRef[0]?.toggle() } },
     ) {
+        val fullscreen = remember(window, state) {
+            FullscreenController(window, state) { controller.playback.embedded.fullscreen = it }
+        }
+        fullscreenRef[0] = fullscreen
         LaunchedEffect(Unit) { DarkTitleBar.apply(window) }
         setSingletonImageLoaderFactory { context ->
             ImageLoader.Builder(context)
@@ -201,7 +206,7 @@ private fun ApplicationScope.MainWindow(controller: AppController, state: Window
         CompositionLocalProvider(LocalStrings provides strings) {
             SeyirTheme {
                 Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
-                    AppShell(controller, window, state)
+                    AppShell(controller, window, fullscreen)
                 }
             }
         }
@@ -209,7 +214,7 @@ private fun ApplicationScope.MainWindow(controller: AppController, state: Window
 }
 
 /** Pencere kısayolunu işler; işlediyse true döner. */
-private fun AppController.handleShortcut(event: KeyEvent, preview: Boolean): Boolean {
+private fun AppController.handleShortcut(event: KeyEvent, preview: Boolean, onToggleFullscreen: () -> Unit): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
     val action = shortcutFor(
         key = event.key,
@@ -223,6 +228,7 @@ private fun AppController.handleShortcut(event: KeyEvent, preview: Boolean): Boo
     when (action) {
         ShortcutAction.Back -> navigator.back()
         ShortcutAction.FocusSearch -> openSearch()
+        ShortcutAction.ToggleFullscreen -> onToggleFullscreen()
     }
     return true
 }
@@ -282,7 +288,7 @@ private val navItems = listOf(
 private val settingsItem = NavItem(Screen.Settings, { it.navSettings }, Icons.Outlined.Settings, Icons.Rounded.Settings)
 
 @Composable
-private fun AppShell(controller: AppController, window: ComposeWindow, windowState: WindowState) {
+private fun AppShell(controller: AppController, window: ComposeWindow, fullscreen: FullscreenController) {
     val t = LocalStrings.current
     val navigator = controller.navigator
     Box(Modifier.fillMaxSize()) {
@@ -318,7 +324,7 @@ private fun AppShell(controller: AppController, window: ComposeWindow, windowSta
             }
         }
         // Uygulama içi oynatıcı bütün pencereyi kaplar
-        if (controller.playback.embedded.open) PlayerScreen(controller, window, windowState)
+        if (controller.playback.embedded.open) PlayerScreen(controller, window, fullscreen)
     }
     controller.linksRequest?.let { context ->
         LinksDialog(controller, context, onDismiss = { controller.linksRequest = null })

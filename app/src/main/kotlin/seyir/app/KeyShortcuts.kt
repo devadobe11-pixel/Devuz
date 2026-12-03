@@ -9,6 +9,9 @@ enum class ShortcutAction {
 
     /** Arama ekranını aç ve arama kutusuna odaklan. */
     FocusSearch,
+
+    /** Pencereyi tam ekrana geçir/çıkar. */
+    ToggleFullscreen,
 }
 
 /**
@@ -38,6 +41,7 @@ fun shortcutFor(
         when {
             alt && !ctrl && key == Key.DirectionLeft -> if (canGoBack) ShortcutAction.Back else null
             ctrl && !alt && key == Key.F -> ShortcutAction.FocusSearch
+            !alt && !ctrl && key == Key.F11 -> ShortcutAction.ToggleFullscreen
             else -> null
         }
     } else {

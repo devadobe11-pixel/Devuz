@@ -12,7 +12,9 @@ dependencies {
     api(libs.nicehttp)
     api(libs.jsoup)
     api(libs.jackson.kotlin)
+    api(libs.gson)
     api(libs.coroutines.core)
+    implementation(libs.coroutines.swing)
     // jsoup 1.22 tip ek açıklamaları için; olmazsa bazı eklentiler derlenmez
     api(libs.jspecify)
     // Android'deki şifre adları (ör. AES/CBC/PKCS7Padding) masaüstü JDK'da yok; BouncyCastle sağlar

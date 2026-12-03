@@ -79,7 +79,7 @@ class SearchService(
                     launch {
                         val result = try {
                             Result.success(gate.withPermit {
-                                withHardTimeout(scope, SEARCH_TIMEOUT_MS) { api.search(q).orEmpty() }
+                                withHardTimeout(scope, SEARCH_TIMEOUT_MS) { api.search(q, 1)?.items.orEmpty() }
                             })
                         } catch (e: TimeoutCancellationException) {
                             Result.failure(IllegalStateException(I18n.current.requestTimedOut((SEARCH_TIMEOUT_MS / 1000).toInt())))

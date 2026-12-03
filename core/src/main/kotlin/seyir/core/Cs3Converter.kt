@@ -1,6 +1,10 @@
 package seyir.core
 
 import com.googlecode.d2j.dex.Dex2jar
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.ClassWriter
+import org.objectweb.asm.commons.ClassRemapper
+import org.objectweb.asm.commons.Remapper
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipEntry
@@ -24,6 +28,7 @@ object Cs3Converter {
                     .skipDebug(false)
                     .topoLogicalSort()
                     .computeFrames(true)
+                    .dontSanitizeNames(true)
                     .to(classes)
                 ZipOutputStream(target.outputStream()).use { out ->
                     out.putNextEntry(ZipEntry("manifest.json"))
@@ -31,9 +36,10 @@ object Cs3Converter {
                     out.closeEntry()
                     ZipFile(classes.toFile()).use { converted ->
                         for (entry in converted.entries()) {
-                            if (entry.isDirectory) continue
+                            if (entry.isDirectory || isReplacedAndroidBundle(entry.name)) continue
                             out.putNextEntry(ZipEntry(entry.name))
-                            converted.getInputStream(entry).use { it.copyTo(out) }
+                            val bytes = converted.getInputStream(entry).use { it.readBytes() }
+                            out.write(if (entry.name.endsWith(".class")) fixDex2jarLookalikes(bytes) else bytes)
                             out.closeEntry()
                         }
                     }
@@ -43,4 +49,29 @@ object Cs3Converter {
             }
         }
     }
+
+    // Rewrites dex2jar StackMapTable/constant-pool artifacts like java/util/Object -> java/lang/Object at the bytecode level.
+    internal fun fixDex2jarLookalikes(classBytes: ByteArray): ByteArray {
+        val refs = runCatching { PluginCompatibility.referencedClasses(classBytes) }.getOrNull() ?: return classBytes
+        if (refs.none { PluginCompatibility.isDex2jarArtifact(it) }) return classBytes
+        return runCatching {
+            val reader = ClassReader(classBytes)
+            val writer = ClassWriter(reader, 0)
+            reader.accept(ClassRemapper(writer, dex2jarRemapper), 0)
+            writer.toByteArray()
+        }.getOrDefault(classBytes)
+    }
+
+    private val dex2jarRemapper = object : Remapper() {
+        override fun map(internalName: String): String =
+            if (PluginCompatibility.isDex2jarArtifact(internalName)) {
+                "java/lang/${internalName.substringAfterLast('/')}"
+            } else {
+                internalName
+            }
+    }
+
+    // Replaced by parent-first desktop shims in :core so bundled Android Dialog/WebView helpers don't conflict.
+    private fun isReplacedAndroidBundle(entryName: String): Boolean =
+        entryName.startsWith("com/phisher98/cf/") || entryName.startsWith("com/phisher98/donation/")
 }

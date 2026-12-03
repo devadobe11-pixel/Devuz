@@ -287,7 +287,7 @@ class ProviderProbe(
         var lastError: Throwable? = null
         for (word in if (query != null) listOf(query) else fallbackQueries) {
             try {
-                val items = api.search(word).orEmpty()
+                val items = api.search(word, 1)?.items.orEmpty()
                 if (items.isNotEmpty()) return items
             } catch (e: CancellationException) {
                 throw e

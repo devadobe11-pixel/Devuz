@@ -41,8 +41,17 @@ class KeyShortcutsTest {
     }
 
     @Test
+    fun f11TogglesFullscreenInPreview() {
+        assertEquals(ShortcutAction.ToggleFullscreen, pre(Key.F11))
+        assertNull(pre(Key.F11, alt = true))
+        assertNull(pre(Key.F11, ctrl = true))
+        assertNull(post(Key.F11))
+    }
+
+    @Test
     fun nothingWorksWhileDialogIsOpen() {
         assertNull(pre(Key.F, ctrl = true, overlay = true))
+        assertNull(pre(Key.F11, overlay = true))
         assertNull(post(Key.Escape, overlay = true))
         assertNull(post(Key.Slash, codePoint = '/'.code, overlay = true))
     }

@@ -53,8 +53,8 @@ data class AppSettings(
     val autoUpdatePlugins: Boolean = true,
     /** Açılışta depolara sonradan eklenen eklentiler de kurulur (kullanıcının kaldırdıkları hariç). */
     val autoInstallNewPlugins: Boolean = true,
-    /** Açılışta uygulamanın yeni sürümü olup olmadığına bakılır. */
-    val checkAppUpdates: Boolean = true,
+    /** Açılışta uygulamanın yeni sürümü olup olmadığına bakılır (yerel derlemede varsayılan kapalı). */
+    val checkAppUpdates: Boolean = false,
     /** İsteğe bağlı TMDB anahtarı (v3 API anahtarı ya da v4 okuma erişim belirteci); boşsa TMDB kullanılmaz. */
     val tmdbApiKey: String = "",
     val homeProvider: String? = null,

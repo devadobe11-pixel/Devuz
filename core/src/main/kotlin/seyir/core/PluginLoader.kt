@@ -19,7 +19,7 @@ import java.util.jar.JarFile
 class LoadedPlugin(
     val manifest: BasePlugin.Manifest,
     val file: File,
-    val instance: Plugin,
+    val instance: BasePlugin,
     internal val classLoader: URLClassLoader,
     val apis: List<MainAPI>,
     val codeSource: File = file,
@@ -75,12 +75,12 @@ class PluginLoader(private val context: Context = Context()) {
 
         val classLoader = URLClassLoader(arrayOf(codeSource.toURI().toURL()), parentClassLoader)
         try {
-            val instance = classLoader.loadClass(className).getDeclaredConstructor().newInstance() as Plugin
+            val instance = classLoader.loadClass(className).getDeclaredConstructor().newInstance() as BasePlugin
             // Kimlik kod kaynağının yoludur: aynı eklentinin yeni sürümü eskisi bellekteyken yüklenebilsin,
             // kaldırma da yalnız kendi kayıtlarını silsin
             val identity = codeSource.absolutePath
             instance.filename = identity
-            instance.load(context)
+            if (instance is Plugin) instance.load(context) else instance.load()
 
             val apis = APIHolder.apis.filter { it.sourcePlugin == identity }
             val plugin = LoadedPlugin(manifest, file, instance, classLoader, apis, codeSource)

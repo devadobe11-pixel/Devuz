@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.window.WindowPlacement
 import com.sun.jna.Native
 import seyir.core.Playable
 import seyir.core.SeyirLog
@@ -68,11 +67,14 @@ class EmbeddedPlayer {
     /** Oynatıcı ekranı açıkken tam ekrana geçirir/çıkarır (ekran kurar). */
     var toggleFullscreen: (() -> Unit)? = null
 
+    /** Oynatıcı ekranı açıkken tam ekrandan çıkar (ekran kurar). */
+    var exitFullscreen: (() -> Unit)? = null
+
+    /** Şu an tam ekranda mı; alt çubuk simgesini ve Esc davranışını sürer. */
+    var fullscreen by mutableStateOf(false)
+
     /** Klavye etkinliği: her tuşta artar, oynatıcı denetimleri bir süre görünür. */
     var activity by mutableLongStateOf(0L)
-
-    /** Tam ekrana geçmeden önceki pencere yerleşimi; tam ekrandan çıkarken geri yüklenir. */
-    var placementBeforeFullscreen: WindowPlacement = WindowPlacement.Floating
 
     fun showNotice(text: String?) {
         if (!text.isNullOrBlank()) notice = PlayerNotice(text)

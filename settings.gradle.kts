@@ -1,4 +1,4 @@
-rootProject.name = "seyir"
+rootProject.name = "devuz"
 
 pluginManagement {
     repositories {

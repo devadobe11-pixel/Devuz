@@ -2,15 +2,20 @@
 
 **English** · [Türkçe](README.tr.md)
 
-> Maintained fork of [fatihozpolat/seyir](https://github.com/fatihozpolat/seyir), customized with Windows borderless fullscreen (`F11`), expanded CloudStream `.cs3` desktop shims & bytecode compatibility fixes, and an optional tip jar.
+> Clean desktop fork of [fatihozpolat/seyir](https://github.com/fatihozpolat/seyir) with a Minimalist Hunter Crimson theme, Windows borderless fullscreen (`F11`), expanded CloudStream `.cs3` desktop shims & `.dex` compatibility fixes, watch-history clearing, and an optional tip jar.
 
-**Devuz is a plugin-based desktop media app for Windows and Linux.** You add plugin repositories, browse and search
-every installed provider at once, and play movies, TV series and live channels in mpv or cast them to Google TV and
-Chromecast. It runs CloudStream-compatible plugins, including CloudStream `.cs3` files (experimental).
+**Devuz is a plugin-based desktop media app for Windows and Linux.** You add CloudStream or Devuz plugin repositories, browse and search every enabled provider at once, and play movies, TV series and live channels in mpv or cast them to Google TV and Chromecast.
 
-Devuz is written in Kotlin with Compose Desktop. The app contains no site code of its own: what you can watch depends
-entirely on the plugins you install. Plugins use the CloudStream plugin API, so most CloudStream providers can be
-ported with little or no change to their source. Plugins live in separate repositories that you add yourself.
+Devuz ships with **no built-in sites or media** — it runs CloudStream-compatible repositories and `.cs3` / `.jar` plugins that you add yourself.
+
+## Quick start (Add CloudStream or Devuz plugins in 3 steps)
+
+1. **Download:** Grab `Devuz-1.0.0.exe` (Windows installer) or `Devuz-windows-x64.zip` (portable) from [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases). **mpv is bundled** on Windows.
+2. **Paste a repository:** On first launch (or under **Plugins → Repositories**), paste any:
+   - **CloudStream / Devuz GitHub repository URL** (`https://github.com/<user>/<repo>`)
+   - **Direct `repo.json` or `plugins.json` URL**
+   - **Single plugin `.cs3` or `.jar` URL / local file**
+3. **Pick & watch:** Compatibility is scanned automatically in the picker; select the plugins you want and click **Install selected**.
 
 ## Features
 
@@ -20,7 +25,7 @@ ported with little or no change to their source. Plugins live in separate reposi
   providers.
 - **Library.** Continue watching with the exact position, watch history, and **My List**.
 - **Downloads.** Plain files are fetched directly; HLS streams are saved with ffmpeg.
-- **Built-in player.** Video plays inside the Seyir window on mpv, with Seyir's own controls: seek previews, subtitle,
+- **Built-in player.** Video plays inside the Devuz window on mpv, with Devuz's own controls: seek previews, subtitle,
   audio, quality, speed and source menus, an episode list, previous/next episode and an "up next" card near the end.
   Subtitles are added with their titles and your preferred language is selected; their size can be changed. Video-only
   streams (for example YouTube) are played with their separate audio track. A separate mpv window can be used instead
@@ -43,14 +48,12 @@ ported with little or no change to their source. Plugins live in separate reposi
 - **Privacy and censorship resistance.** Encrypted DNS (DNS over HTTPS: Cloudflare, Google or AdGuard), TLS ClientHello
   fragmentation (the first TLS record is split in the middle of the SNI, a common anti-DPI technique), and an optional
   SOCKS/HTTP proxy.
-- **Domain tracking.** When a site moves to a new domain and leaves a redirect, Seyir follows it and updates the plugin's
+- **Domain tracking.** When a site moves to a new domain and leaves a redirect, Devuz follows it and updates the plugin's
   address.
 
 ## Installation
 
-Builds and source code live at [devadobe11-pixel/devuz](https://github.com/devadobe11-pixel/devuz).
-
-You can run or package Devuz directly from source (see "Building from source" below).
+Installers and portable builds are published on [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases), or you can build from [devadobe11-pixel/Devuz](https://github.com/devadobe11-pixel/Devuz) (see "Building from source" below).
 
 | System | Package | Notes |
 |---|---|---|
@@ -70,8 +73,8 @@ Data is stored in `%APPDATA%\Seyir` on Windows and `~/.local/share/seyir` on Lin
 
 ## First run
 
-Seyir ships with no plugins and no built-in repository address. On first launch the home screen shows a text field:
-paste the address of a plugin repository and press **Add and install** ("Ekle ve kur" in the Turkish interface). The
+Devuz ships with no plugins and no built-in repository address. On first launch the home screen shows a text field:
+paste the address of any CloudStream or Devuz plugin repository and press **Add and install** ("Ekle ve kur" in the Turkish interface) to browse and select plugins. The
 **Open the plugins screen** link ("Eklentiler ekranını aç") takes you to the Plugins screen instead. You can add a
 repository later from **Plugins (Eklentiler) -> Repositories (Depolar) -> paste a URL**. Example:
 
@@ -81,7 +84,7 @@ https://github.com/<user>/<repo>
 
 What you can paste:
 
-- **A GitHub repository address** (`https://github.com/<user>/<repo>`). Seyir looks for the repository list in this
+- **A GitHub repository address** (`https://github.com/<user>/<repo>`). Devuz looks for the repository list in this
   order: `builds/repo.json` on the `builds` branch, then `repo.json` on `master` or `main`, then `builds/plugins.json`.
 - **A direct `repo.json` or `plugins.json` URL.**
 - **A single plugin URL** ending in `.jar` or `.cs3`.
@@ -153,7 +156,7 @@ cli/build/install/cli/bin/cli probe  "Kanal D" "uzak şehir"         # search ->
 cli/build/install/cli/bin/cli fetch  <url> [referer]                # raw page, to see what a site really returns
 cli/build/install/cli/bin/cli cast-scan                             # list Google Cast receivers on the network
 cli/build/install/cli/bin/cli cs3    <in.cs3> <out.jar>             # convert a CloudStream .cs3 (experimental)
-cli/build/install/cli/bin/cli compat <plugin.jar|plugin.cs3>        # static check: would it run in Seyir? (runs no plugin code)
+cli/build/install/cli/bin/cli compat <plugin.jar|plugin.cs3>        # static check: would it run in Devuz? (runs no plugin code)
 ```
 
 By default the CLI loads the plugins installed by the app. Use `-Dseyir.plugins=<dir>` to load a directory of jars, for
@@ -200,16 +203,16 @@ scripts/          fetch-mpv.ps1 (downloads the mpv bundled in the Windows packag
 ## Known limitations
 
 - Plugins depend on the websites they read. When a website changes, a plugin can stop working until its author
-  publishes an update; Seyir installs plugin updates from the repositories you added automatically.
+  publishes an update; Devuz installs plugin updates from the repositories you added automatically.
 - Servers that are unreachable from your network need a proxy (set one in Settings).
-- Seyir contains no content and no site code. What plugins access, and whether that content is licensed, is the
-  responsibility of the plugin author and the user; Seyir only provides the player and the plugin system.
+- Devuz contains no content and no site code. What plugins access, and whether that content is licensed, is the
+  responsibility of the plugin author and the user; Devuz only provides the player and the plugin system.
 
 ## Support
 
 Devuz is free, open-source software (GPL-3.0). Donations are completely optional and never forced — if this build helped you, a small tip buys me a coffee and supports updates:
 
-- **Maintainer:** [`devadobe11-pixel`](https://github.com/devadobe11-pixel) (`github.com/devadobe11-pixel/devuz`)
+- **Maintainer:** [`devadobe11-pixel`](https://github.com/devadobe11-pixel) (`github.com/devadobe11-pixel/Devuz`)
 - **USDT (BEP-20):** `0x02fe87a21993220c9b6de6a19c6fd29c314739b3`
 - **USDT (TRC-20):** `TECtDAZ94c5yBGW2oAaUMCspRejdvkbHLZ`
 - **LTC:** `LUdxvLQvND2j6uNQZxy1dTYriVbh9GNusr`

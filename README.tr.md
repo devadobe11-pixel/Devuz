@@ -2,16 +2,20 @@
 
 [English](README.md) · **Türkçe**
 
-> Bu depo [fatihozpolat/seyir](https://github.com/fatihozpolat/seyir) projesinin çatallanmış sürümüdür; Windows çerçevesiz tam ekran (`F11`), genişletilmiş CloudStream `.cs3` uyumluluğu ve isteğe bağlı destek kartı eklenmiştir.
+> [fatihozpolat/seyir](https://github.com/fatihozpolat/seyir) projesinin temiz masaüstü çatalıdır; Minimalist Hunter Crimson tema, Windows çerçevesiz tam ekran (`F11`), genişletilmiş CloudStream `.cs3` uyumluluğu ve `.dex` taraması, izleme geçmişini temizleme ve isteğe bağlı destek kartı eklenmiştir.
 
-**Devuz, Windows ve Linux için eklenti tabanlı bir masaüstü medya uygulamasıdır.** Eklenti depoları eklenir, kurulu
-bütün sağlayıcılarda birlikte gezinilip aranır; filmler, diziler ve canlı kanallar mpv'de oynatılır ya da Google TV ve
-Chromecast'e gönderilir. CloudStream uyumlu eklentileri, deneysel olarak CloudStream'in `.cs3` dosyalarını da çalıştırır.
+**Devuz, Windows ve Linux için eklenti tabanlı bir masaüstü medya uygulamasıdır.** CloudStream ya da Devuz eklenti depoları eklenir, kurulu bütün sağlayıcılarda birlikte gezinilip aranır; filmler, diziler ve canlı kanallar mpv'de oynatılır ya da Google TV ve Chromecast'e gönderilir.
 
-Seyir, Kotlin ve Compose Desktop ile yazılmıştır. Uygulamanın kendi içinde hiçbir siteye ait kod yoktur; neyin
-izlenebileceğini tamamen kurulan eklentiler belirler. Eklentiler CloudStream eklenti API'sini kullanır; bu yüzden
-CloudStream sağlayıcılarının çoğu kaynak koduna az dokunularak ya da hiç dokunulmadan taşınabilir. Eklentiler ayrı
-depolarda durur ve depoları kullanıcı kendisi ekler.
+Devuz **hiçbir hazır site ya da içerik barındırmaz** — eklediğiniz CloudStream uyumlu depoları ve `.cs3` / `.jar` eklentilerini çalıştırır.
+
+## Hızlı başlangıç (CloudStream / Devuz eklentilerini 3 adımda ekleyin)
+
+1. **İndirin:** [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases) sayfasından `Devuz-1.0.0.exe` (Windows kurulumu) veya `Devuz-windows-x64.zip` (taşınabilir) paketini indirin. Windows'ta **mpv içinde gelir**.
+2. **Depo yapıştırın:** İlk açılışta (ya da **Eklentiler → Depolar** ekranında) şunlardan birini yapıştırın:
+   - **CloudStream / Devuz GitHub depo adresi** (`https://github.com/<kullanıcı>/<depo>`)
+   - **Doğrudan `repo.json` veya `plugins.json` adresi**
+   - **Tek eklenti `.cs3` ya da `.jar` adresi / yerel dosya**
+3. **Seçin ve izleyin:** Uyumluluk otomatik taranır; istediğiniz eklentileri işaretleyip **Seçilenleri kur** deyin.
 
 ## Özellikler
 
@@ -21,7 +25,7 @@ depolarda durur ve depoları kullanıcı kendisi ekler.
   sırası.
 - **Kitaplık.** Kalınan yerden devam etme, izleme geçmişi ve **Listem**.
 - **İndirme.** Düz dosyalar doğrudan indirilir; HLS akışları ffmpeg ile kaydedilir.
-- **Uygulama içi oynatıcı.** Video Seyir penceresinin içinde mpv ile, Seyir'in kendi denetimleriyle oynar: ileri sarma
+- **Uygulama içi oynatıcı.** Video Devuz penceresinin içinde mpv ile, Devuz'un kendi denetimleriyle oynar: ileri sarma
   önizlemesi, altyazı, ses, kalite, hız ve kaynak menüleri, bölüm listesi, önceki/sonraki bölüm ve bölüm sonuna doğru
   "sıradaki bölüm" kartı. Altyazılar başlıklarıyla eklenir, tercih ettiğiniz dil seçilir, boyutu değiştirilebilir. Yalnız
   görüntü veren akışlar (ör. YouTube) ayrı ses izleriyle oynatılır. İstenirse ayrı mpv penceresi kullanılır (Ayarlar);
@@ -43,14 +47,12 @@ depolarda durur ve depoları kullanıcı kendisi ekler.
   dışında açılır, sınama kendiliğinden geçilmezse görünür olur.
 - **Gizlilik ve sansüre dayanıklılık.** Şifreli DNS (DNS over HTTPS: Cloudflare, Google, AdGuard), TLS ClientHello
   parçalama (ilk TLS kaydı SNI ortasından bölünür; yaygın bir DPI karşıtı yöntemdir) ve isteğe bağlı SOCKS/HTTP vekil.
-- **Alan adı takibi.** Bir site yeni alan adına taşınıp eskisinden yönlendirme bıraktığında Seyir yönlendirmeyi izler ve
+- **Alan adı takibi.** Bir site yeni alan adına taşınıp eskisinden yönlendirme bıraktığında Devuz yönlendirmeyi izler ve
   eklentinin adresini günceller.
 
 ## Kurulum
 
-Kaynak kod ve derlemeler [devadobe11-pixel/devuz](https://github.com/devadobe11-pixel/devuz) deposunda yer alır.
-
-Şimdilik kaynaktan çalıştırılabilir veya paketlenebilir (aşağıda "Kaynaktan derleme").
+Kurulum dosyaları ve taşınabilir paketler [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases) sayfasında yayımlanır veya [devadobe11-pixel/Devuz](https://github.com/devadobe11-pixel/Devuz) kaynağından derlenebilir (aşağıda "Kaynaktan derleme").
 
 | Sistem | Paket | Not |
 |---|---|---|
@@ -70,8 +72,8 @@ Veriler Windows'ta `%APPDATA%\Seyir`, Linux'ta `~/.local/share/seyir` altında t
 
 ## İlk açılış
 
-Seyir hiç eklenti ve hazır depo adresi olmadan gelir. İlk açılışta ana sayfada bir metin alanı çıkar: bir eklenti
-deposunun adresini yapıştırıp **Ekle ve kur** düğmesine basın (İngilizce arayüzde "Add and install"). **Eklentiler
+Devuz hiç eklenti ve hazır depo adresi olmadan gelir. İlk açılışta ana sayfada bir metin alanı çıkar: bir CloudStream veya Devuz eklenti
+deposunun adresini yapıştırıp **Ekle ve kur** düğmesine basarak eklentilere göz atıp istediklerinizi seçebilirsiniz (İngilizce arayüzde "Add and install"). **Eklentiler
 ekranını aç** bağlantısı sizi doğrudan Eklentiler ekranına götürür. Depoyu sonradan da **Eklentiler -> Depolar -> adresi
 yapıştırın** yoluyla ekleyebilirsiniz. Örnek:
 
@@ -81,7 +83,7 @@ https://github.com/<kullanıcı>/<depo>
 
 Yapıştırabilecekleriniz:
 
-- **Bir GitHub depo adresi** (`https://github.com/<kullanıcı>/<depo>`). Seyir depo listesini şu sırayla arar: `builds`
+- **Bir GitHub depo adresi** (`https://github.com/<kullanıcı>/<depo>`). Devuz depo listesini şu sırayla arar: `builds`
   dalındaki `builds/repo.json`, sonra `master` ya da `main` dalındaki `repo.json`, sonra `builds/plugins.json`.
 - **Doğrudan bir `repo.json` ya da `plugins.json` adresi.**
 - **Tek bir eklenti adresi**: `.jar` ya da `.cs3` ile biten bir bağlantı.
@@ -154,7 +156,7 @@ cli/build/install/cli/bin/cli probe  "Kanal D" "uzak şehir"         # arama -> 
 cli/build/install/cli/bin/cli fetch  <url> [referer]                # ham sayfa; sitenin gerçekte ne döndürdüğünü görmek için
 cli/build/install/cli/bin/cli cast-scan                             # ağdaki Google Cast alıcılarını listele
 cli/build/install/cli/bin/cli cs3    <girdi.cs3> <cikti.jar>        # CloudStream .cs3 dosyasını çevir (deneysel)
-cli/build/install/cli/bin/cli compat <eklenti.jar|eklenti.cs3>      # statik denetim: Seyir'de çalışır mı? (eklenti kodu çalıştırılmaz)
+cli/build/install/cli/bin/cli compat <eklenti.jar|eklenti.cs3>      # statik denetim: Devuz'da çalışır mı? (eklenti kodu çalıştırılmaz)
 ```
 
 CLI varsayılan olarak uygulamanın kurduğu eklentileri yükler. Bir jar klasörünü yüklemek için
@@ -202,16 +204,16 @@ scripts/          fetch-mpv.ps1 (Windows paketine gömülen mpv'yi indirir)
 ## Bilinen kısıtlar
 
 - Eklentiler okudukları web sitelerine bağlıdır. Site değiştiğinde eklenti, yazarı bir güncelleme yayımlayana kadar
-  çalışmayabilir; Seyir eklediğiniz depolardaki güncellemeleri kendiliğinden kurar.
+  çalışmayabilir; Devuz eklediğiniz depolardaki güncellemeleri kendiliğinden kurar.
 - Ağınızdan erişilemeyen sunucular için vekil gerekir (vekili Ayarlar'dan girin).
-- Seyir hiçbir içerik ya da site kodu içermez. Eklentilerin neye eriştiği ve o içeriğin lisanslı olup olmadığı
-  eklenti yazarının ve kullanıcının sorumluluğundadır; Seyir yalnızca oynatıcıyı ve eklenti sistemini sağlar.
+- Devuz hiçbir içerik ya da site kodu içermez. Eklentilerin neye eriştiği ve o içeriğin lisanslı olup olmadığı
+  eklenti yazarının ve kullanıcının sorumluluğundadır; Devuz yalnızca oynatıcıyı ve eklenti sistemini sağlar.
 
 ## Destek
 
 Devuz ücretsiz ve açık kaynaklıdır (GPL-3.0). Bağış tamamen isteğe bağlıdır ve zorunlu değildir — bu derleme işinize yaradıysa küçük bir destek bir kahve alır ve güncellemelere katkı sağlar:
 
-- **Bakım yapan:** [`devadobe11-pixel`](https://github.com/devadobe11-pixel) (`github.com/devadobe11-pixel/devuz`)
+- **Bakım yapan:** [`devadobe11-pixel`](https://github.com/devadobe11-pixel) (`github.com/devadobe11-pixel/Devuz`)
 - **USDT (BEP-20):** `0x02fe87a21993220c9b6de6a19c6fd29c314739b3`
 - **USDT (TRC-20):** `TECtDAZ94c5yBGW2oAaUMCspRejdvkbHLZ`
 - **LTC:** `LUdxvLQvND2j6uNQZxy1dTYriVbh9GNusr`

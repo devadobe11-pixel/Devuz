@@ -66,8 +66,8 @@ class SupportConfigTest {
 
     @Test
     fun `repository points to maintainer fork and support strings exist`() {
-        assertEquals("devadobe11-pixel/devuz", UpdateService.REPOSITORY)
-        assertEquals("https://github.com/devadobe11-pixel/devuz#support", SUPPORT_VERIFY_URL)
+        assertEquals("devadobe11-pixel/Devuz", UpdateService.REPOSITORY)
+        assertEquals("https://github.com/devadobe11-pixel/Devuz#support", SUPPORT_VERIFY_URL)
         assertTrue(EnglishStrings.supportPill.isNotBlank())
         assertTrue(TurkishStrings.supportPill.isNotBlank())
         assertTrue(EnglishStrings.verifyOnGitHub.isNotBlank())

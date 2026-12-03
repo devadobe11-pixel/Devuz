@@ -116,7 +116,7 @@ object TurkishStrings : UiStrings() {
     override val pluginLabel = "Eklenti"
     override fun historyFinished(what: String) = "$what · bitti"
     override val noPluginsYet = "Henüz eklenti yok"
-    override val welcomeHint = "Devuz film, dizi ve TV kanallarını eklentilerle bulur. Başlamak için bir eklenti deposunun adresini yapıştırın; depodaki bütün eklentiler kurulur."
+    override val welcomeHint = "Devuz film, dizi ve TV kanallarını eklentilerle bulur. Eklentilere göz atıp istediklerinizi seçerek kurmak için aşağıya bir CloudStream ya da Devuz eklenti deposu adresi yapıştırın."
     override val welcomeRepositoryPlaceholder = "Eklenti deposu adresi (github.com/kullanıcı/depo, …/repo.json)"
     override val addAndInstall = "Ekle ve kur"
     override val openPluginsScreen = "Eklentiler ekranını aç (dosyadan kur, depoları yönet)"
@@ -355,7 +355,7 @@ object TurkishStrings : UiStrings() {
     override val copy = "Kopyala"
     override val copied = "Kopyalandı"
     override val verifyAddressesTitle = "Yazarı ve adresleri doğrula"
-    override val verifyAddressesHint = "Bakım yapanı ve adresleri doğrulamak için tarayıcıda github.com/devadobe11-pixel/devuz#support sayfasını açar."
+    override val verifyAddressesHint = "Bakım yapanı ve adresleri doğrulamak için tarayıcıda github.com/devadobe11-pixel/Devuz#support sayfasını açar."
     override val verifyOnGitHub = "GitHub'da doğrula"
 
     // ---- Eklenti seçim penceresi ----

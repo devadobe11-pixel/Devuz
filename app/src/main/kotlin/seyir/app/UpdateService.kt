@@ -103,6 +103,6 @@ class UpdateService(private val controller: AppController) {
         private const val MAX_SUMS_BYTES = 64L * 1024
         private const val MAX_SIGNATURE_BYTES = 1024L
         /** Sürümlerin yayımlandığı depo. */
-        const val REPOSITORY = "devadobe11-pixel/devuz"
+        const val REPOSITORY = "devadobe11-pixel/Devuz"
     }
 }

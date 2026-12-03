@@ -49,7 +49,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 $gradle = Join-Path $root ($IsWindows ? 'gradlew.bat' : 'gradlew')
-$repository = 'devadobe11-pixel/devuz'
+$repository = 'devadobe11-pixel/Devuz'
 
 function Write-Step([string]$text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
 

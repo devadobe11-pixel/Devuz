@@ -116,7 +116,7 @@ object EnglishStrings : UiStrings() {
     override val pluginLabel = "Plugin"
     override fun historyFinished(what: String) = "$what · finished"
     override val noPluginsYet = "No plugins yet"
-    override val welcomeHint = "Devuz finds movies, series and TV channels through plugins. To get started, paste the address of a plugin repository; every plugin in it will be installed."
+    override val welcomeHint = "Devuz finds movies, series and TV channels through plugins. Paste any CloudStream or Devuz plugin repository URL below to browse and choose which plugins to install."
     override val welcomeRepositoryPlaceholder = "Plugin repository address (github.com/user/repo, …/repo.json)"
     override val addAndInstall = "Add and install"
     override val openPluginsScreen = "Open the plugins screen (install from file, manage repositories)"
@@ -355,7 +355,7 @@ object EnglishStrings : UiStrings() {
     override val copy = "Copy"
     override val copied = "Copied"
     override val verifyAddressesTitle = "Verify author & addresses"
-    override val verifyAddressesHint = "Opens github.com/devadobe11-pixel/devuz#support in your browser so you can match the maintainer and addresses."
+    override val verifyAddressesHint = "Opens github.com/devadobe11-pixel/Devuz#support in your browser so you can match the maintainer and addresses."
     override val verifyOnGitHub = "Verify on GitHub"
 
     // ---- Plugin picker ----

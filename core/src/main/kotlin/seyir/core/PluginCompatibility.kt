@@ -170,7 +170,10 @@ object PluginCompatibility {
         }
         DexFileReader(dexBytes).accept(
             fileVisitor,
-            DexFileReader.SKIP_DEBUG or DexFileReader.SKIP_ANNOTATION or DexFileReader.SKIP_FIELD_CONSTANT,
+            DexFileReader.SKIP_DEBUG or
+                DexFileReader.SKIP_ANNOTATION or
+                DexFileReader.SKIP_FIELD_CONSTANT or
+                DexFileReader.IGNORE_READ_EXCEPTION,
         )
     }
 

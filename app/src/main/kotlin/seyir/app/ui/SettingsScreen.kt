@@ -64,7 +64,7 @@ import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.net.URI
 
-internal const val SUPPORT_VERIFY_URL = "https://github.com/devadobe11-pixel/devuz#support"
+internal const val SUPPORT_VERIFY_URL = "https://github.com/devadobe11-pixel/Devuz#support"
 
 internal data class DonationAddress(val network: String, val address: String)
 
@@ -364,22 +364,18 @@ private fun copyToClipboard(text: String): Boolean = runCatching {
     Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
 }.isSuccess
 
-private fun openUrl(url: String) {
+private fun desktopOpen(target: String, action: Desktop.Action, invoke: (Desktop) -> Unit) {
     val opened = runCatching {
-        check(Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE))
-        Desktop.getDesktop().browse(URI(url))
+        check(Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(action))
+        invoke(Desktop.getDesktop())
     }.isSuccess
-    if (!opened) runCatching { ProcessBuilder("xdg-open", url).start() }
+    if (!opened) runCatching { ProcessBuilder("xdg-open", target).start() }
 }
 
+private fun openUrl(url: String) = desktopOpen(url, Desktop.Action.BROWSE) { it.browse(URI(url)) }
+
 /** Klasörü sistemin dosya yöneticisinde açar; `Desktop` yoksa (bazı Linux ortamları) `xdg-open` denenir. */
-private fun openFolder(dir: java.io.File) {
-    val opened = runCatching {
-        check(Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN))
-        Desktop.getDesktop().open(dir)
-    }.isSuccess
-    if (!opened) runCatching { ProcessBuilder("xdg-open", dir.absolutePath).start() }
-}
+private fun openFolder(dir: java.io.File) = desktopOpen(dir.absolutePath, Desktop.Action.OPEN) { it.open(dir) }
 
 private fun qualityPreferenceLabel(preference: QualityPreference) = when (preference) {
     QualityPreference.HIGHEST -> I18n.current.qualityHighest

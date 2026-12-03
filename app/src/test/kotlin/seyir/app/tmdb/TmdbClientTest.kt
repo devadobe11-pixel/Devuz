@@ -99,7 +99,7 @@ class TmdbClientTest {
 
     @Test
     fun fillPostersReportsFoundOnes() = runBlocking {
-        val requests = mutableListOf<Request>()
+        val requests = java.util.Collections.synchronizedList(mutableListOf<Request>())
         val client = tmdb(client(requests), "0123456789abcdef0123456789abcdef", Files.createTempDirectory("tmdb-test").toFile())
         val found = java.util.concurrent.ConcurrentHashMap<String, String>()
         client.fillPosters(listOf(TmdbQuery("u1", "Dune (2021)", "Movie"), TmdbQuery("u2", "Başka Bir Film", "Movie"))) { k, p -> found[k] = p }

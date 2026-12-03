@@ -51,11 +51,11 @@ compose.desktop {
 
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
-            packageName = "Seyir"
+            packageName = "Devuz"
             packageVersion = appVersion
             // MSI (WiX) yalnız 1252 kod sayfasını kabul ediyor; açıklamada ş, ı, ğ gibi harfler kullanılamaz
             description = "Film ve dizi izleme"
-            vendor = "Seyir"
+            vendor = "Devuz"
             // GPL-3.0; kurulum sihirbazında ve pakette gösterilir
             licenseFile.set(rootProject.file("LICENSE"))
             appResourcesRootDir.set(layout.projectDirectory.dir("resources"))
@@ -77,20 +77,20 @@ compose.desktop {
             }
 
             windows {
-                menuGroup = "Seyir"
+                menuGroup = "Devuz"
                 shortcut = true
                 dirChooser = true
                 perUserInstall = true
-                upgradeUuid = "6c1f3c5e-2d0a-4f4e-9a52-6b1d3f7e8a10"
-                iconFile.set(layout.projectDirectory.file("icons/seyir.ico"))
+                upgradeUuid = "8f4b2c9a-7e13-4b65-a210-9d8e5c3b7102"
+                iconFile.set(layout.projectDirectory.file("icons/devuz.ico"))
             }
             linux {
-                packageName = "seyir"
+                packageName = "devuz"
                 appCategory = "AudioVideo"
                 menuGroup = "AudioVideo"
                 shortcut = true
                 debMaintainer = "seyir@localhost"
-                iconFile.set(layout.projectDirectory.file("icons/seyir.png"))
+                iconFile.set(layout.projectDirectory.file("icons/devuz.png"))
             }
         }
     }

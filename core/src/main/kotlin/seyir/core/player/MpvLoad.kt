@@ -23,7 +23,7 @@ object MpvLoad {
     internal val PER_FILE_OPTIONS = setOf("hls-bitrate", "sub-scale")
 
     /** Window başlığı: dosya yokken (açılış, bölümler arası boşta) görünen ad. */
-    internal const val IDLE_TITLE = "Seyir"
+    internal const val IDLE_TITLE = "Devuz"
 
     /** mpv sürümü yeniden kullanıma uygun mu (0.38 ve üstü). */
     fun supportsReuse(version: Pair<Int, Int>?): Boolean =

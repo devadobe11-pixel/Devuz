@@ -245,7 +245,7 @@ fun SettingsScreen(controller: AppController) {
                     var updateMessage by remember { mutableStateOf<String?>(null) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         LabelColumn(
-                            "Seyir ${controller.updates.currentVersion}",
+                            "Devuz ${controller.updates.currentVersion}",
                             updateMessage ?: t.releasesHint(seyir.app.UpdateService.REPOSITORY),
                             Modifier.weight(1f),
                         )

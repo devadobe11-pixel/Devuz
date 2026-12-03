@@ -167,8 +167,8 @@ private fun ApplicationScope.MainWindow(controller: AppController, state: Window
             exitApplication()
         },
         state = state,
-        title = "Seyir",
-        icon = painterResource("seyir.png"),
+        title = "Devuz",
+        icon = painterResource("devuz.png"),
         // Önizleme aşaması: metin kutusundayken de çalışan bileşimler (Alt+Sol, Ctrl+F, F11); oynatıcı açıkken bütün
         // tuşlar oynatıcıya gider
         onPreviewKeyEvent = { event ->
@@ -344,9 +344,9 @@ private fun NavRail(navigator: Navigator) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Image(painterResource("seyir-mark.png"), "Seyir", Modifier.size(30.dp))
+        Image(painterResource("devuz-mark.png"), "Devuz", Modifier.size(32.dp))
         Spacer(Modifier.height(6.dp))
-        Text("Seyir", style = MaterialTheme.typography.labelLarge, color = SeyirColors.text)
+        Text("Devuz", style = MaterialTheme.typography.labelLarge, color = SeyirColors.text)
         Spacer(Modifier.height(22.dp))
         navItems.forEach { item -> NavRailItem(item, root == item.screen) { navigator.root(item.screen) } }
         Spacer(Modifier.weight(1f))

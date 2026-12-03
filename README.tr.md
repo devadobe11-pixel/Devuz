@@ -4,7 +4,7 @@
 
 > [fatihozpolat/seyir](https://github.com/fatihozpolat/seyir) projesinin temiz masaüstü çatalıdır; Minimalist Hunter Crimson tema, Windows çerçevesiz tam ekran (`F11`), genişletilmiş CloudStream `.cs3` uyumluluğu ve `.dex` taraması, izleme geçmişini temizleme ve isteğe bağlı destek kartı eklenmiştir.
 
-**Devuz, Windows ve Linux için eklenti tabanlı bir masaüstü medya uygulamasıdır.** CloudStream ya da Devuz eklenti depoları eklenir, kurulu bütün sağlayıcılarda birlikte gezinilip aranır; filmler, diziler ve canlı kanallar mpv'de oynatılır ya da Google TV ve Chromecast'e gönderilir.
+**Devuz, Windows için eklenti tabanlı bir masaüstü medya uygulamasıdır** *(Linux yakında)*. CloudStream ya da Devuz eklenti depoları eklenir, kurulu bütün sağlayıcılarda birlikte gezinilip aranır; filmler, diziler ve canlı kanallar mpv'de oynatılır ya da Google TV ve Chromecast'e gönderilir.
 
 Devuz **hiçbir hazır site ya da içerik barındırmaz** — eklediğiniz CloudStream uyumlu depoları ve `.cs3` / `.jar` eklentilerini çalıştırır.
 
@@ -28,8 +28,7 @@ Devuz **hiçbir hazır site ya da içerik barındırmaz** — eklediğiniz Cloud
 - **Uygulama içi oynatıcı.** Video Devuz penceresinin içinde mpv ile, Devuz'un kendi denetimleriyle oynar: ileri sarma
   önizlemesi, altyazı, ses, kalite, hız ve kaynak menüleri, bölüm listesi, önceki/sonraki bölüm ve bölüm sonuna doğru
   "sıradaki bölüm" kartı. Altyazılar başlıklarıyla eklenir, tercih ettiğiniz dil seçilir, boyutu değiştirilebilir. Yalnız
-  görüntü veren akışlar (ör. YouTube) ayrı ses izleriyle oynatılır. İstenirse ayrı mpv penceresi kullanılır (Ayarlar);
-  Linux'ta uygulama içi oynatıcı orada doğrulanana kadar varsayılan budur.
+  görüntü veren akışlar (ör. YouTube) ayrı ses izleriyle oynatılır. İstenirse ayrı mpv penceresi kullanılır (Ayarlar).
 - **Televizyona yayın.** Ağınızdaki Google TV ya da Chromecast'e akış gönderilir. Alıcılar mDNS ile bulunur; Ayarlar'dan
   adres elle de girilebilir. Kumandayla yapılan duraklatma ve sarma uygulamaya yansır.
 - **Eklenti depoları.** GitHub adresiyle, `repo.json` ya da `plugins.json` ile depo eklenir. Eklentiler Eklentiler
@@ -56,19 +55,15 @@ Kurulum dosyaları ve taşınabilir paketler [GitHub Releases](https://github.co
 
 | Sistem | Paket | Not |
 |---|---|---|
-| Windows 10/11 | `.msi` veya `.exe` | Kullanıcıya kurulur, yönetici gerekmez. **mpv içinde gelir.** |
-| Debian / Ubuntu | `.deb` | `sudo apt install ./devuz_*.deb` (mpv bağımlılık olarak bildirilir, apt kurar) |
-| Fedora | `.rpm` | `sudo dnf install ./devuz-*.rpm` (mpv gerekir; Fedora'da RPM Fusion deposundan gelir) |
-| Diğer Linux | `devuz-linux-x64.tar.gz` | Açıp `Devuz/bin/Devuz` çalıştırın. mpv'yi paket yöneticisinden kurun. |
+| Windows 10/11 | `.exe` veya `.zip` (taşınabilir) | Kullanıcıya kurulur veya `Devuz-windows-x64.zip` çıkartılıp çalıştırılır. **mpv içinde gelir.** |
+| Linux | Yakında | Şimdilik yalnızca Windows sürümleri yayımlanmaktadır. |
 
 Windows paketleri kod imzası taşımaz; ilk kurulumda SmartScreen "Windows bilgisayarınızı korudu" uyarısı çıkarsa
 **Ek bilgi → Yine de çalıştır** deyin. Bu çatalda otomatik üst kaynak güncellemeleri varsayılan olarak kapalıdır.
 
-Linux'ta mpv'yi paket yöneticisiyle kurun (`sudo apt install mpv`). HLS akışlarını indirmek için `ffmpeg` PATH'te olmalıdır.
-Cloudflare çözümü için Edge, Chrome, Chromium veya Brave kurulu olmalıdır.
+HLS akışlarını indirmek için `ffmpeg` PATH'te olmalıdır. Cloudflare çözümü için Edge, Chrome, Chromium veya Brave kurulu olmalıdır.
 
-Veriler Windows'ta `%APPDATA%\Seyir`, Linux'ta `~/.local/share/seyir` altında tutulur (ayarlar, geçmiş, önbellek,
-`seyir.log`). İndirilenler `~/Downloads/Seyir` klasörüne gider.
+Veriler Windows'ta `%APPDATA%\Seyir` altında tutulur (ayarlar, geçmiş, önbellek, `seyir.log`). İndirilenler `~/Downloads/Seyir` klasörüne gider.
 
 ## İlk açılış
 
@@ -129,7 +124,6 @@ Gereksinimler: JDK 21 (Gradle toolchain ile kendisi bulur ya da indirir) ve git.
 ./gradlew :app:run                  # uygulamayı çalıştır
 ./gradlew :app:createDistributable  # uygulama imajı: app/build/compose/binaries/main/app
 ./gradlew :app:packageMsi :app:packageExe        # Windows paketleri
-./gradlew :app:packageDeb :app:packageRpm        # Linux paketleri (Linux'ta)
 ./gradlew :core:test                # birim testleri (ağ/pencere açanlar için -PmanualTests ekleyin)
 ```
 
@@ -197,7 +191,7 @@ app/              Compose Desktop uygulaması (ekranlar, kitaplık, indirme, ekl
 cli/              komut satırı deneme aracı
 plugin-template/  yeni eklentiler için başlangıç projesi (örnek: KanalD)
 docs/             taşıma rehberi
-packaging/linux/  Linux paketleri için Docker derlemesi
+packaging/linux/  Linux paketleme yapılandırması (yakında)
 scripts/          fetch-mpv.ps1 (Windows paketine gömülen mpv'yi indirir)
 ```
 

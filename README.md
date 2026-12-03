@@ -4,7 +4,7 @@
 
 > Clean desktop fork of [fatihozpolat/seyir](https://github.com/fatihozpolat/seyir) with a Minimalist Hunter Crimson theme, Windows borderless fullscreen (`F11`), expanded CloudStream `.cs3` desktop shims & `.dex` compatibility fixes, watch-history clearing, and an optional tip jar.
 
-**Devuz is a plugin-based desktop media app for Windows and Linux.** You add CloudStream or Devuz plugin repositories, browse and search every enabled provider at once, and play movies, TV series and live channels in mpv or cast them to Google TV and Chromecast.
+**Devuz is a plugin-based desktop media app for Windows** *(Linux coming soon)*. You add CloudStream or Devuz plugin repositories, browse and search every enabled provider at once, and play movies, TV series and live channels in mpv or cast them to Google TV and Chromecast.
 
 Devuz ships with **no built-in sites or media** — it runs CloudStream-compatible repositories and `.cs3` / `.jar` plugins that you add yourself.
 
@@ -29,7 +29,7 @@ Devuz ships with **no built-in sites or media** — it runs CloudStream-compatib
   audio, quality, speed and source menus, an episode list, previous/next episode and an "up next" card near the end.
   Subtitles are added with their titles and your preferred language is selected; their size can be changed. Video-only
   streams (for example YouTube) are played with their separate audio track. A separate mpv window can be used instead
-  (Settings); on Linux this is the default until the built-in player is verified there.
+  (Settings).
 - **Casting.** Send a stream to Google TV or Chromecast on your network. The app finds receivers with mDNS; you can also
   enter an address by hand in Settings. Pausing and seeking with the TV remote are reflected in the app.
 - **Plugin repositories.** Add a repository by its GitHub URL, `repo.json` or `plugins.json`. Install, update and remove
@@ -57,19 +57,15 @@ Installers and portable builds are published on [GitHub Releases](https://github
 
 | System | Package | Notes |
 |---|---|---|
-| Windows 10/11 | `.msi` or `.exe` | Installs per user, no administrator rights needed. **mpv is bundled.** |
-| Debian / Ubuntu | `.deb` | `sudo apt install ./devuz_*.deb` (declares mpv as a dependency; apt installs it) |
-| Fedora | `.rpm` | `sudo dnf install ./devuz-*.rpm` (requires mpv, which comes from RPM Fusion on Fedora) |
-| Other Linux | `devuz-linux-x64.tar.gz` | Extract and run `Devuz/bin/Devuz`. Install mpv with your package manager. |
+| Windows 10/11 | `.exe` or `.zip` (portable) | Per-user install or extract `Devuz-windows-x64.zip`. **mpv is bundled.** |
+| Linux | Coming soon | Windows builds only for now. |
 
 Windows packages are not code-signed; if SmartScreen shows "Windows protected your PC" on first install, choose
 **More info → Run anyway**. On this fork, upstream automatic self-updates are disabled by default so custom fixes are not overwritten.
 
-On Linux install mpv with your package manager (`sudo apt install mpv`). Downloading HLS streams needs `ffmpeg` on
-`PATH`. Cloudflare solving needs Edge, Chrome, Chromium or Brave.
+Downloading HLS streams needs `ffmpeg` on `PATH`. Cloudflare solving needs Edge, Chrome, Chromium or Brave.
 
-Data is stored in `%APPDATA%\Seyir` on Windows and `~/.local/share/seyir` on Linux (settings, history, cache,
-`seyir.log`). Downloads go to `~/Downloads/Seyir`.
+Data is stored in `%APPDATA%\Seyir` on Windows (settings, history, cache, `seyir.log`). Downloads go to `~/Downloads/Seyir`.
 
 ## First run
 
@@ -129,7 +125,6 @@ Requirements: JDK 21 (Gradle finds or downloads it through its toolchain) and gi
 ./gradlew :app:run                  # run the app
 ./gradlew :app:createDistributable  # app image under app/build/compose/binaries/main/app
 ./gradlew :app:packageMsi :app:packageExe        # Windows packages
-./gradlew :app:packageDeb :app:packageRpm        # Linux packages (on Linux)
 ./gradlew :core:test                # unit tests (add -PmanualTests for tests that need network or windows)
 ```
 
@@ -196,7 +191,7 @@ app/              Compose Desktop application (screens, library, downloads, plug
 cli/              command-line test tool
 plugin-template/  starter project for new plugins (example: KanalD)
 docs/             porting guide
-packaging/linux/  Docker build for the Linux packages
+packaging/linux/  Linux packaging config (coming soon)
 scripts/          fetch-mpv.ps1 (downloads the mpv bundled in the Windows package)
 ```
 

@@ -423,7 +423,7 @@ fun SeyirButton(
     val target = when (kind) {
         ButtonKind.Primary -> when {
             pressed -> SeyirColors.accentPressed
-            hovered -> Color(0xFFEBB14C)
+            hovered -> SeyirColors.accentHover
             else -> SeyirColors.accent
         }
         ButtonKind.Secondary -> when {

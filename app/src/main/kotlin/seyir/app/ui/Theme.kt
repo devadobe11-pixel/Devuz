@@ -24,22 +24,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Renk sözlüğü. Zemin neredeyse siyah (loş odada uzun süre bakılır); sıcak kehribar vurgu yalnız
+ * Renk sözlüğü. Zemin neredeyse siyah (loş odada uzun süre bakılır); avcı kızılı vurgu yalnız
  * birincil eylemde, ilerlemede ve seçimde kullanılır.
  */
 object SeyirColors {
-    val background = Color(0xFF0F0F12)
-    val surface = Color(0xFF1C1C21)
-    val surfaceHigh = Color(0xFF26262C)
-    val surfaceHover = Color(0xFF2E2E35)
-    val outline = Color(0xFF34343C)
-    val hairline = Color(0x12FFFFFF)
-    val text = Color(0xFFF4F4F6)
-    val textSecondary = Color(0xFFC5C6CD)
-    val textMuted = Color(0xFF8B8D98)
-    val accent = Color(0xFFE0A33A)
-    val accentPressed = Color(0xFFC98A26)
-    val onAccent = Color(0xFF1A1305)
+    val background = Color(0xFF0B0B0E)
+    val surface = Color(0xFF151519)
+    val surfaceHigh = Color(0xFF1F1F25)
+    val surfaceHover = Color(0xFF282830)
+    val outline = Color(0xFF32323B)
+    val hairline = Color(0x14FFFFFF)
+    val text = Color(0xFFF3F2F5)
+    val textSecondary = Color(0xFFC4C4CC)
+    val textMuted = Color(0xFF8C8D97)
+    val accent = Color(0xFFB83236)
+    val accentHover = Color(0xFFCC3B40)
+    val accentPressed = Color(0xFF962629)
+    val onAccent = Color(0xFFFAF7F5)
     val success = Color(0xFF4CC38A)
     val danger = Color(0xFFFF7A70)
 }
@@ -64,7 +65,7 @@ private val InterDisplay = FontFamily(
 private val colors = darkColorScheme(
     primary = SeyirColors.accent,
     onPrimary = SeyirColors.onAccent,
-    primaryContainer = Color(0xFF3A2A10),
+    primaryContainer = Color(0xFF3A1417),
     onPrimaryContainer = SeyirColors.accent,
     secondary = SeyirColors.textSecondary,
     onSecondary = SeyirColors.background,

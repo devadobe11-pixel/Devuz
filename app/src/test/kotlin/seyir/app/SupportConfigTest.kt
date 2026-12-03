@@ -39,6 +39,7 @@ import seyir.app.ui.DONATION_ADDRESSES
 import seyir.app.ui.PageGutter
 import seyir.app.ui.ProviderPicker
 import seyir.app.ui.QuietIconButton
+import seyir.app.ui.SUPPORT_VERIFY_URL
 import seyir.app.ui.ScreenHeader
 import seyir.app.ui.SeyirColors
 import seyir.app.ui.SeyirTheme
@@ -66,8 +67,11 @@ class SupportConfigTest {
     @Test
     fun `repository points to maintainer fork and support strings exist`() {
         assertEquals("devadobe11-pixel/devuz", UpdateService.REPOSITORY)
+        assertEquals("https://github.com/devadobe11-pixel/devuz#support", SUPPORT_VERIFY_URL)
         assertTrue(EnglishStrings.supportPill.isNotBlank())
         assertTrue(TurkishStrings.supportPill.isNotBlank())
+        assertTrue(EnglishStrings.verifyOnGitHub.isNotBlank())
+        assertTrue(TurkishStrings.verifyOnGitHub.isNotBlank())
         assertTrue(EnglishStrings.supportHint.contains("optional", ignoreCase = true))
         assertTrue(TurkishStrings.supportHint.contains("isteğe bağlı", ignoreCase = true))
     }
@@ -122,6 +126,7 @@ class SupportConfigTest {
         }
 
         var copied: String? = null
+        var verified = 0
         val settingsScene = ImageComposeScene(width = 1440, height = 900, density = Density(1f)) {
             CompositionLocalProvider(LocalStrings provides EnglishStrings) {
                 SeyirTheme {
@@ -134,7 +139,7 @@ class SupportConfigTest {
                                     ScreenHeader(EnglishStrings.navSettings) {}
                                 }
                                 Column(Modifier.padding(horizontal = PageGutter).widthIn(max = 920.dp)) {
-                                    SupportSection(onCopy = { copied = it; true })
+                                    SupportSection(onCopy = { copied = it; true }, onVerify = { verified++ })
                                 }
                             }
                         }
@@ -147,7 +152,9 @@ class SupportConfigTest {
             val copyRect = findFirstNodeBounds(settingsScene, EnglishStrings.copy)
             clickAt(settingsScene, copyRect.center, 100_000_000L)
             assertEquals(DONATION_ADDRESSES.first().address, copied)
-            settingsScene.render(200_000_000L)
+            val verifyRect = findFirstNodeBounds(settingsScene, EnglishStrings.verifyOnGitHub)
+            clickAt(settingsScene, verifyRect.center, 200_000_000L)
+            assertEquals(1, verified)
             saveShot(settingsScene, "devuz_stage1_settings_support.png", 500_000_000L)
         } finally {
             settingsScene.close()

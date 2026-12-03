@@ -354,6 +354,9 @@ object EnglishStrings : UiStrings() {
     override val supportHint = "Donation is completely optional, never forced. A small tip buys me a coffee and supports updates."
     override val copy = "Copy"
     override val copied = "Copied"
+    override val verifyAddressesTitle = "Verify author & addresses"
+    override val verifyAddressesHint = "Opens github.com/devadobe11-pixel/devuz#support in your browser so you can match the maintainer and addresses."
+    override val verifyOnGitHub = "Verify on GitHub"
 
     // ---- Plugin picker ----
     override fun pickerSubtitle(total: Int, installed: Int) = (if (total == 1) "1 plugin" else "$total plugins") + if (installed > 0) " · $installed installed" else ""

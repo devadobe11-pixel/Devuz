@@ -207,6 +207,15 @@ scripts/          fetch-mpv.ps1 (Windows paketine gömülen mpv'yi indirir)
 - Seyir hiçbir içerik ya da site kodu içermez. Eklentilerin neye eriştiği ve o içeriğin lisanslı olup olmadığı
   eklenti yazarının ve kullanıcının sorumluluğundadır; Seyir yalnızca oynatıcıyı ve eklenti sistemini sağlar.
 
+## Destek
+
+Devuz ücretsiz ve açık kaynaklıdır (GPL-3.0). Bağış tamamen isteğe bağlıdır ve zorunlu değildir — bu derleme işinize yaradıysa küçük bir destek bir kahve alır ve güncellemelere katkı sağlar:
+
+- **Bakım yapan:** [`devadobe11-pixel`](https://github.com/devadobe11-pixel) (`github.com/devadobe11-pixel/devuz`)
+- **USDT (BEP-20):** `0x02fe87a21993220c9b6de6a19c6fd29c314739b3`
+- **USDT (TRC-20):** `TECtDAZ94c5yBGW2oAaUMCspRejdvkbHLZ`
+- **LTC:** `LUdxvLQvND2j6uNQZxy1dTYriVbh9GNusr`
+
 ## Emeği geçenler
 
 - [Seyir](https://github.com/fatihozpolat/seyir) (`fatihozpolat`): Devuz'un çatallandığı özgün proje.

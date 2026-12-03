@@ -361,6 +361,9 @@ abstract class UiStrings {
     abstract val supportHint: String
     abstract val copy: String
     abstract val copied: String
+    abstract val verifyAddressesTitle: String
+    abstract val verifyAddressesHint: String
+    abstract val verifyOnGitHub: String
 
     // ---- Eklenti seçim penceresi (depo eklenince) ----
     abstract fun pickerSubtitle(total: Int, installed: Int): String

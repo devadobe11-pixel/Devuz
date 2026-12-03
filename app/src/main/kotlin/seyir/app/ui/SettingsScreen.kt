@@ -23,6 +23,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -61,6 +62,9 @@ import seyir.core.net.DohProvider
 import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
+import java.net.URI
+
+internal const val SUPPORT_VERIFY_URL = "https://github.com/devadobe11-pixel/devuz#support"
 
 internal data class DonationAddress(val network: String, val address: String)
 
@@ -320,7 +324,10 @@ fun SettingsScreen(controller: AppController) {
 }
 
 @Composable
-internal fun SupportSection(onCopy: (String) -> Boolean = ::copyToClipboard) {
+internal fun SupportSection(
+    onCopy: (String) -> Boolean = ::copyToClipboard,
+    onVerify: () -> Unit = { openUrl(SUPPORT_VERIFY_URL) },
+) {
     val t = LocalStrings.current
     Section(t.sectionSupport) {
         var copiedNetwork by remember { mutableStateOf<String?>(null) }
@@ -344,12 +351,26 @@ internal fun SupportSection(onCopy: (String) -> Boolean = ::copyToClipboard) {
                 )
             }
         }
+        Divider()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LabelColumn(t.verifyAddressesTitle, t.verifyAddressesHint, Modifier.weight(1f))
+            Spacer(Modifier.width(16.dp))
+            SeyirButton(t.verifyOnGitHub, onVerify, icon = Icons.AutoMirrored.Rounded.OpenInNew)
+        }
     }
 }
 
 private fun copyToClipboard(text: String): Boolean = runCatching {
     Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
 }.isSuccess
+
+private fun openUrl(url: String) {
+    val opened = runCatching {
+        check(Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE))
+        Desktop.getDesktop().browse(URI(url))
+    }.isSuccess
+    if (!opened) runCatching { ProcessBuilder("xdg-open", url).start() }
+}
 
 /** Klasörü sistemin dosya yöneticisinde açar; `Desktop` yoksa (bazı Linux ortamları) `xdg-open` denenir. */
 private fun openFolder(dir: java.io.File) {

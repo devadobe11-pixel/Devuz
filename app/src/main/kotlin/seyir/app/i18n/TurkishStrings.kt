@@ -354,6 +354,9 @@ object TurkishStrings : UiStrings() {
     override val supportHint = "Bağış tamamen isteğe bağlıdır, zorunlu değildir. Küçük bir destek bir kahve alır ve güncellemelere katkı sağlar."
     override val copy = "Kopyala"
     override val copied = "Kopyalandı"
+    override val verifyAddressesTitle = "Yazarı ve adresleri doğrula"
+    override val verifyAddressesHint = "Bakım yapanı ve adresleri doğrulamak için tarayıcıda github.com/devadobe11-pixel/devuz#support sayfasını açar."
+    override val verifyOnGitHub = "GitHub'da doğrula"
 
     // ---- Eklenti seçim penceresi ----
     override fun pickerSubtitle(total: Int, installed: Int) = "$total eklenti" + if (installed > 0) " · $installed kurulu" else ""

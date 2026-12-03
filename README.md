@@ -205,6 +205,15 @@ scripts/          fetch-mpv.ps1 (downloads the mpv bundled in the Windows packag
 - Seyir contains no content and no site code. What plugins access, and whether that content is licensed, is the
   responsibility of the plugin author and the user; Seyir only provides the player and the plugin system.
 
+## Support
+
+Devuz is free, open-source software (GPL-3.0). Donations are completely optional and never forced — if this build helped you, a small tip buys me a coffee and supports updates:
+
+- **Maintainer:** [`devadobe11-pixel`](https://github.com/devadobe11-pixel) (`github.com/devadobe11-pixel/devuz`)
+- **USDT (BEP-20):** `0x02fe87a21993220c9b6de6a19c6fd29c314739b3`
+- **USDT (TRC-20):** `TECtDAZ94c5yBGW2oAaUMCspRejdvkbHLZ`
+- **LTC:** `LUdxvLQvND2j6uNQZxy1dTYriVbh9GNusr`
+
 ## Credits
 
 - [Seyir](https://github.com/fatihozpolat/seyir) (`fatihozpolat`): the original upstream application that Devuz forks.

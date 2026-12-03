@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
     Seyir sürümünü yerelde derler, imzalar ve GitHub Releases'ta yayımlar.
@@ -49,7 +49,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 $gradle = Join-Path $root ($IsWindows ? 'gradlew.bat' : 'gradlew')
-$repository = 'fatihozpolat/seyir'
+$repository = 'devadobe11-pixel/devuz'
 
 function Write-Step([string]$text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
 

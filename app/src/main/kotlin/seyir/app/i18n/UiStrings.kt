@@ -131,6 +131,9 @@ abstract class UiStrings {
     abstract val nothingWatchedYet: String
     abstract val nothingWatchedHint: String
     abstract val removeFromHistory: String
+    abstract val clearHistory: String
+    abstract val clearHistoryTitle: String
+    abstract val clearHistoryBody: String
     abstract val listEmpty: String
     abstract val listEmptyHint: String
     abstract val searchProviders: String

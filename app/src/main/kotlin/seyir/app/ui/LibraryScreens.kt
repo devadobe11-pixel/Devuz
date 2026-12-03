@@ -38,11 +38,14 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import seyir.app.AppController
 import seyir.app.Screen
+import seyir.app.data.WatchEntry
 import seyir.app.i18n.LocalStrings
 
 /** Afiş ızgarası; Devam et ve Listem aynı ölçüleri kullanır. */
@@ -63,19 +66,31 @@ private fun PosterGrid(content: androidx.compose.foundation.lazy.grid.LazyGridSc
 }
 
 /** "Devam et": her yapımın en son izlenen öğesi, ilerlemesiyle. */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun HistoryScreen(controller: AppController) {
     val t = LocalStrings.current
     val version = controller.libraryVersion
-    val entries = remember(version) {
-        controller.library.history
-            .groupBy { it.provider to it.loadUrl }
-            .map { (_, list) -> list.maxBy { it.updatedAt } }
-            .sortedByDescending { it.updatedAt }
-    }
+    val entries = remember(version) { controller.library.latestHistoryByShow() }
+    var confirmClear by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(t.continueWatching, if (entries.isEmpty()) null else t.countTitles(entries.size))
+        ScreenHeader(t.continueWatching, if (entries.isEmpty()) null else t.countTitles(entries.size)) {
+            if (entries.isNotEmpty()) {
+                SeyirButton(t.clearHistory, { confirmClear = true }, kind = ButtonKind.Quiet, icon = Icons.Rounded.DeleteOutline)
+            }
+        }
+        if (confirmClear) {
+            ConfirmDialog(
+                title = t.clearHistoryTitle,
+                message = t.clearHistoryBody,
+                confirmLabel = t.clear,
+                onConfirm = {
+                    confirmClear = false
+                    controller.library.clearHistory()
+                    controller.libraryChanged()
+                },
+                onDismiss = { confirmClear = false },
+            )
+        }
         if (entries.isEmpty()) {
             EmptyPanel(
                 t.nothingWatchedYet,
@@ -86,66 +101,87 @@ fun HistoryScreen(controller: AppController) {
         }
         PosterGrid {
             items(entries, key = { it.key }) { entry ->
-                var menu by remember { mutableStateOf(false) }
-                val hover = remember { MutableInteractionSource() }
-                val hovered by hover.collectIsHoveredAsState()
-                fun remove() {
-                    controller.library.history
-                        .filter { it.provider == entry.provider && it.loadUrl == entry.loadUrl }
-                        .forEach { controller.library.removeHistory(it.key) }
-                    controller.libraryChanged()
+                HistoryPosterCard(controller, entry, width = Dp.Unspecified)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun HistoryPosterCard(controller: AppController, entry: WatchEntry, width: Dp = 160.dp) {
+    HistoryPosterCard(
+        entry = entry,
+        playBusy = controller.quickPlaying == entry.loadUrl,
+        width = width,
+        onPlay = { controller.quickPlay(Screen.Detail(entry.provider, entry.loadUrl, entry.showName, entry.posterUrl)) },
+        onOpen = { controller.navigator.open(Screen.Detail(entry.provider, entry.loadUrl, entry.showName, entry.posterUrl)) },
+        onRemove = {
+            controller.library.removeShowHistory(entry.provider, entry.loadUrl)
+            controller.libraryChanged()
+        },
+    )
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun HistoryPosterCard(
+    entry: WatchEntry,
+    playBusy: Boolean,
+    width: Dp = 160.dp,
+    onPlay: () -> Unit,
+    onOpen: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val t = LocalStrings.current
+    var menu by remember { mutableStateOf(false) }
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    var focusInside by remember { mutableStateOf(false) }
+    Box(
+        Modifier.hoverable(hover)
+            .onFocusChanged { focusInside = it.hasFocus }
+            .onKeyEvent {
+                if (it.type == KeyEventType.KeyDown && it.key == Key.Delete) {
+                    onRemove()
+                    true
+                } else false
+            }
+            .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
+                if (event.button == PointerButton.Secondary) {
+                    event.changes.forEach { it.consume() }
+                    menu = true
                 }
-                // Kaldırma düğmesi klavyeyle de erişilebilsin: kart ya da düğmesi odaktayken görünür,
-                // odaktaki kartta Delete tuşu doğrudan kaldırır
-                var focusInside by remember { mutableStateOf(false) }
-                Box(Modifier.hoverable(hover)
-                    .onFocusChanged { focusInside = it.hasFocus }
-                    .onKeyEvent {
-                        if (it.type == KeyEventType.KeyDown && it.key == Key.Delete) {
-                            remove()
-                            true
-                        } else false
-                    }
-                    .onPointerEvent(PointerEventType.Press) {
-                    if (it.button == PointerButton.Secondary) menu = true
-                }) {
-                    PosterCard(
-                        title = entry.showName,
-                        posterUrl = entry.posterUrl,
-                        subtitle = historySubtitle(entry),
-                        progress = entry.progress?.takeIf { !entry.finished },
-                        width = androidx.compose.ui.unit.Dp.Unspecified,
-                        onPlay = { controller.quickPlay(Screen.Detail(entry.provider, entry.loadUrl, entry.showName, entry.posterUrl)) },
-                        playBusy = controller.quickPlaying == entry.loadUrl,
-                        onClick = {
-                            controller.navigator.open(
-                                Screen.Detail(entry.provider, entry.loadUrl, entry.showName, entry.posterUrl)
-                            )
-                        },
-                    )
-                    DropdownMenu(
-                        expanded = menu,
-                        onDismissRequest = { menu = false },
-                        shape = RoundedCornerShape(12.dp),
-                        containerColor = SeyirColors.surfaceHigh,
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(t.removeFromHistory) },
-                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = SeyirColors.textMuted) },
-                            onClick = {
-                                menu = false
-                                remove()
-                            },
-                        )
-                    }
-                    // Sağ tık bilinmeyebilir; üzerine gelince afişin köşesinde kaldırma düğmesi çıkar
-                    if (hovered || focusInside) {
-                        Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                            QuietIconButton(Icons.Rounded.Close, t.removeFromHistory, size = 32.dp, filled = true, tint = SeyirColors.text) {
-                                remove()
-                            }
-                        }
-                    }
+            }
+    ) {
+        PosterCard(
+            title = entry.showName,
+            posterUrl = entry.posterUrl,
+            subtitle = historySubtitle(entry),
+            progress = entry.progress?.takeIf { !entry.finished },
+            width = width,
+            onPlay = onPlay,
+            playBusy = playBusy,
+            onClick = onOpen,
+        )
+        DropdownMenu(
+            expanded = menu,
+            onDismissRequest = { menu = false },
+            shape = RoundedCornerShape(12.dp),
+            containerColor = SeyirColors.surfaceHigh,
+        ) {
+            DropdownMenuItem(
+                text = { Text(t.removeFromHistory) },
+                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = SeyirColors.textMuted) },
+                onClick = {
+                    menu = false
+                    onRemove()
+                },
+            )
+        }
+        if (hovered || focusInside) {
+            Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                QuietIconButton(Icons.Rounded.Close, t.removeFromHistory, size = 32.dp, filled = true, tint = SeyirColors.text) {
+                    onRemove()
                 }
             }
         }

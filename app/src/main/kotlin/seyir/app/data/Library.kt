@@ -84,6 +84,25 @@ class LibraryStore(private val file: File = File(AppDirs.data, "library.json")) 
     }
 
     @Synchronized
+    fun removeShowHistory(provider: String, loadUrl: String) {
+        if (data.history.any { it.provider == provider && it.loadUrl == loadUrl }) {
+            update { it.copy(history = it.history.filterNot { old -> old.provider == provider && old.loadUrl == loadUrl }) }
+        }
+    }
+
+    @Synchronized
+    fun clearHistory() {
+        if (data.history.isNotEmpty()) update { it.copy(history = emptyList()) }
+    }
+
+    @Synchronized
+    fun latestHistoryByShow(): List<WatchEntry> =
+        history
+            .groupBy { it.provider to it.loadUrl }
+            .map { (_, list) -> list.maxBy { it.updatedAt } }
+            .sortedByDescending { it.updatedAt }
+
+    @Synchronized
     fun isBookmarked(provider: String, url: String) = data.bookmarks.any { it.provider == provider && it.url == url }
 
     @Synchronized

@@ -112,4 +112,24 @@ class JsonStoreTest {
         assertEquals(1, LibraryStore(file).history.size)
         assertEquals(1, file.parentFile.listFiles { f -> ".corrupt-" in f.name }!!.size)
     }
+
+    @Test
+    fun libraryClearAndShowRemovalPreserveBookmarks() {
+        val file = File(tempDir(), "library.json")
+        val store = LibraryStore(file)
+        store.record(WatchEntry("P", "https://x/a", "Show A", null, "Ep 1", "a1", updatedAt = 1L))
+        store.record(WatchEntry("P", "https://x/a", "Show A", null, "Ep 2", "a2", updatedAt = 2L))
+        store.record(WatchEntry("P", "https://x/b", "Show B", null, "Ep 1", "b1", updatedAt = 3L))
+        store.toggleBookmark(Bookmark("P", "https://x/b", "Show B", null, null))
+
+        assertEquals(listOf("Show B", "Show A"), store.latestHistoryByShow().map { it.showName })
+        store.removeShowHistory("P", "https://x/a")
+        assertEquals(listOf("Show B"), store.latestHistoryByShow().map { it.showName })
+
+        store.clearHistory()
+        store.flush()
+        val reloaded = LibraryStore(file)
+        assertTrue(reloaded.history.isEmpty())
+        assertEquals(1, reloaded.bookmarks.size)
+    }
 }

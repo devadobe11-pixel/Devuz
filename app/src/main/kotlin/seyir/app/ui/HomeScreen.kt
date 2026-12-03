@@ -406,28 +406,12 @@ private fun HeroDot(index: Int, active: Boolean, onClick: () -> Unit) {
 @Composable
 private fun ContinueRow(controller: AppController) {
     val version = controller.libraryVersion
-    val entries = remember(version) {
-        controller.library.history
-            .groupBy { it.provider to it.loadUrl }
-            .map { (_, list) -> list.maxBy { it.updatedAt } }
-            .sortedByDescending { it.updatedAt }
-            .take(20)
-    }
+    val entries = remember(version) { controller.library.latestHistoryByShow().take(20) }
     if (entries.isEmpty()) return
     val state = rememberLazyListState()
     RowSection(LocalStrings.current.continueWatching, null, state) {
         items(entries, key = { it.key }) { entry ->
-            PosterCard(
-                title = entry.showName,
-                posterUrl = entry.posterUrl,
-                subtitle = historySubtitle(entry),
-                progress = entry.progress?.takeIf { !entry.finished },
-                onPlay = { controller.quickPlay(Screen.Detail(entry.provider, entry.loadUrl, entry.showName, entry.posterUrl)) },
-                playBusy = controller.quickPlaying == entry.loadUrl,
-                onClick = {
-                    controller.navigator.open(Screen.Detail(entry.provider, entry.loadUrl, entry.showName, entry.posterUrl))
-                },
-            )
+            HistoryPosterCard(controller, entry)
         }
     }
 }

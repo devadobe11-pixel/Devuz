@@ -13,7 +13,8 @@ chmod +x gradlew
 ./gradlew --no-daemon --console=plain :cli:installDist :app:packageDeb :app:packageRpm :app:createDistributable
 mkdir -p /out
 cp app/build/compose/binaries/main/deb/*.deb app/build/compose/binaries/main/rpm/*.rpm /out/
-tar -C app/build/compose/binaries/main/app -czf /out/seyir-linux-x64.tar.gz Seyir
+app_dir="$(ls -1 app/build/compose/binaries/main/app | head -n 1)"
+tar -C app/build/compose/binaries/main/app -czf /out/devuz-linux-x64.tar.gz "$app_dir"
 # Linux'ta çekirdeği doğrula: eklentiler yükleniyor mu, gerçek bir siteden bağlantı geliyor mu
 cli/build/install/cli/bin/cli list 2>/dev/null | tail -1
 cli/build/install/cli/bin/cli list 2>/dev/null | head -6 || true

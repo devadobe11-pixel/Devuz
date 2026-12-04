@@ -1,0 +1,76 @@
+name: Linux Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing release tag to attach Linux packages to (empty = artifact only)"
+        required: false
+        default: ""
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Determine ref and release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            echo "tag=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
+            echo "ref=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+            echo "ref=${{ github.ref }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.ref }}
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Linux packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm fakeroot binutils
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run tests and package Linux builds
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain :core:test :app:test :app:packageDeb :app:packageRpm :app:createDistributable
+
+      - name: Collect Linux artifacts and SHA-256 sums
+        run: |
+          mkdir -p dist/linux
+          cp app/build/compose/binaries/main/deb/*.deb dist/linux/
+          cp app/build/compose/binaries/main/rpm/*.rpm dist/linux/
+          app_dir="$(ls -1 app/build/compose/binaries/main/app | head -n 1)"
+          tar -C app/build/compose/binaries/main/app -czf dist/linux/devuz-linux-x64.tar.gz "$app_dir"
+          (cd dist/linux && sha256sum * > SHA256SUMS-linux.txt)
+          ls -lh dist/linux
+          cat dist/linux/SHA256SUMS-linux.txt
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: devuz-linux-x64
+          path: dist/linux/*
+
+      - name: Attach Linux packages to GitHub Release
+        if: steps.meta.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ steps.meta.outputs.tag }}" dist/linux/* --clobber

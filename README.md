@@ -4,13 +4,13 @@
 
 > Clean desktop fork of [fatihozpolat/seyir](https://github.com/fatihozpolat/seyir) with a Minimalist Hunter Crimson theme, Windows borderless fullscreen (`F11`), expanded CloudStream `.cs3` desktop shims & `.dex` compatibility fixes, watch-history clearing, and an optional tip jar.
 
-**Devuz is a plugin-based desktop media app for Windows and Linux.** You add CloudStream or Devuz plugin repositories, browse and search every enabled provider at once, and play movies, TV series and live channels in mpv or cast them to Google TV and Chromecast.
+**Devuz is a plugin-based desktop media app for Windows, macOS, and Linux.** You add CloudStream or Devuz plugin repositories, browse and search every enabled provider at once, and play movies, TV series and live channels in mpv or cast them to Google TV and Chromecast.
 
 Devuz ships with **no built-in sites or media** — it runs CloudStream-compatible repositories and `.cs3` / `.jar` plugins that you add yourself.
 
 ## Quick start (Add CloudStream or Devuz plugins in 3 steps)
 
-1. **Download:** Grab the Windows (`Devuz-1.0.1.exe` / `Devuz-windows-x64.zip`) or Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) package from [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases). **mpv is bundled** on Windows.
+1. **Download:** Grab the Windows (`Devuz-1.0.1.exe` / `Devuz-windows-x64.zip`), macOS (`Devuz-1.0.1-macos-arm64.dmg` Apple Silicon / `Devuz-1.0.1-macos-x64.dmg` Intel), or Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) package from [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases). **mpv is bundled** on Windows.
 2. **Paste a repository:** On first launch (or under **Plugins → Repositories**), paste any:
    - **CloudStream / Devuz GitHub repository URL** (`https://github.com/<user>/<repo>`)
    - **Direct `repo.json` or `plugins.json` URL**
@@ -58,16 +58,16 @@ Installers and portable builds are published on [GitHub Releases](https://github
 | System | Package | Notes |
 |---|---|---|
 | Windows 10/11 | `.exe` or `.zip` (portable) | Per-user install or extract `Devuz-windows-x64.zip`. **mpv is bundled.** |
+| macOS (Apple Silicon / Intel) | `Devuz-*-macos-arm64.dmg` / `Devuz-*-macos-x64.dmg` | Drag `Devuz.app` to Applications. Unsigned: run `xattr -cr /Applications/Devuz.app` if Gatekeeper blocks it, and install `mpv` via `brew install mpv`. |
 | Debian / Ubuntu | `.deb` | `sudo apt install ./devuz_*_amd64.deb` (declares `mpv` as a dependency) |
 | Fedora | `.rpm` | `sudo dnf install ./devuz-*.x86_64.rpm` (requires `mpv`, via RPM Fusion on Fedora) |
 | Other Linux | `devuz-linux-x64.tar.gz` | Extract and launch the `bin/Devuz` executable. Install `mpv` with your package manager. |
 
-Windows packages are not code-signed; if SmartScreen shows "Windows protected your PC" on first install, choose
-**More info → Run anyway**. On this fork, upstream automatic self-updates are disabled by default so custom fixes are not overwritten.
+Windows and macOS packages are not code-signed: on Windows, choose **More info → Run anyway** if SmartScreen prompts; on macOS, drag `Devuz.app` to `/Applications` and run `xattr -cr /Applications/Devuz.app` if Gatekeeper reports it is damaged or blocked. On this fork, upstream automatic self-updates are disabled by default so custom fixes are not overwritten.
 
-On Linux install `mpv` with your package manager (`sudo apt install mpv`). Downloading HLS streams needs `ffmpeg` on `PATH`. Cloudflare solving needs Edge, Chrome, Chromium or Brave.
+Install `mpv` via `brew install mpv` on macOS or your package manager on Linux (`sudo apt install mpv`). Downloading HLS streams needs `ffmpeg` on `PATH`. Cloudflare solving needs Edge, Chrome, Chromium or Brave.
 
-Data is stored in `%APPDATA%\Seyir` on Windows and `~/.local/share/seyir` on Linux (settings, history, cache, `seyir.log`). Downloads go to `~/Downloads/Seyir`.
+Data is stored in `%APPDATA%\Seyir` on Windows, `~/Library/Application Support/Seyir` on macOS, and `~/.local/share/seyir` on Linux (settings, history, cache, `seyir.log`). Downloads go to `~/Downloads/Seyir`.
 
 ## First run
 
@@ -127,6 +127,7 @@ Requirements: JDK 21 (Gradle finds or downloads it through its toolchain) and gi
 ./gradlew :app:run                  # run the app
 ./gradlew :app:createDistributable  # app image under app/build/compose/binaries/main/app
 ./gradlew :app:packageMsi :app:packageExe        # Windows packages
+./gradlew :app:packageDmg                         # macOS package (on macOS)
 ./gradlew :app:packageDeb :app:packageRpm        # Linux packages (on Linux)
 ./gradlew :core:test                # unit tests (add -PmanualTests for tests that need network or windows)
 ```

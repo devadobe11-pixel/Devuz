@@ -4,13 +4,13 @@
 
 > [fatihozpolat/seyir](https://github.com/fatihozpolat/seyir) projesinin temiz masaüstü çatalıdır; Minimalist Hunter Crimson tema, Windows çerçevesiz tam ekran (`F11`), genişletilmiş CloudStream `.cs3` uyumluluğu ve `.dex` taraması, izleme geçmişini temizleme ve isteğe bağlı destek kartı eklenmiştir.
 
-**Devuz, Windows ve Linux için eklenti tabanlı bir masaüstü medya uygulamasıdır.** CloudStream ya da Devuz eklenti depoları eklenir, kurulu bütün sağlayıcılarda birlikte gezinilip aranır; filmler, diziler ve canlı kanallar mpv'de oynatılır ya da Google TV ve Chromecast'e gönderilir.
+**Devuz, Windows, macOS ve Linux için eklenti tabanlı bir masaüstü medya uygulamasıdır.** CloudStream ya da Devuz eklenti depoları eklenir, kurulu bütün sağlayıcılarda birlikte gezinilip aranır; filmler, diziler ve canlı kanallar mpv'de oynatılır ya da Google TV ve Chromecast'e gönderilir.
 
 Devuz **hiçbir hazır site ya da içerik barındırmaz** — eklediğiniz CloudStream uyumlu depoları ve `.cs3` / `.jar` eklentilerini çalıştırır.
 
 ## Hızlı başlangıç (CloudStream / Devuz eklentilerini 3 adımda ekleyin)
 
-1. **İndirin:** [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases) sayfasından Windows (`Devuz-1.0.1.exe` / `Devuz-windows-x64.zip`) veya Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) paketini indirin. Windows'ta **mpv içinde gelir**.
+1. **İndirin:** [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases) sayfasından Windows (`Devuz-1.0.1.exe` / `Devuz-windows-x64.zip`), macOS (`Devuz-1.0.1-macos-arm64.dmg` Apple Silicon / `Devuz-1.0.1-macos-x64.dmg` Intel) veya Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) paketini indirin. Windows'ta **mpv içinde gelir**.
 2. **Depo yapıştırın:** İlk açılışta (ya da **Eklentiler → Depolar** ekranında) şunlardan birini yapıştırın:
    - **CloudStream / Devuz GitHub depo adresi** (`https://github.com/<kullanıcı>/<depo>`)
    - **Doğrudan `repo.json` veya `plugins.json` adresi**
@@ -56,16 +56,16 @@ Kurulum dosyaları ve taşınabilir paketler [GitHub Releases](https://github.co
 | Sistem | Paket | Not |
 |---|---|---|
 | Windows 10/11 | `.exe` veya `.zip` (taşınabilir) | Kullanıcıya kurulur veya `Devuz-windows-x64.zip` çıkartılıp çalıştırılır. **mpv içinde gelir.** |
+| macOS (Apple Silicon / Intel) | `Devuz-*-macos-arm64.dmg` / `Devuz-*-macos-x64.dmg` | `Devuz.app`'i Uygulamalar'a sürükleyin. İmzasızdır: Gatekeeper engellerse `xattr -cr /Applications/Devuz.app` çalıştırın; `mpv` için `brew install mpv`. |
 | Debian / Ubuntu | `.deb` | `sudo apt install ./devuz_*_amd64.deb` (mpv bağımlılık olarak bildirilir, apt kurar) |
 | Fedora | `.rpm` | `sudo dnf install ./devuz-*.x86_64.rpm` (mpv gerekir; Fedora'da RPM Fusion deposundan gelir) |
 | Diğer Linux | `devuz-linux-x64.tar.gz` | Açıp `bin/Devuz` çalıştırılabilir dosyasını başlatın. `mpv`'yi paket yöneticisinden kurun. |
 
-Windows paketleri kod imzası taşımaz; ilk kurulumda SmartScreen "Windows bilgisayarınızı korudu" uyarısı çıkarsa
-**Ek bilgi → Yine de çalıştır** deyin. Bu çatalda otomatik üst kaynak güncellemeleri varsayılan olarak kapalıdır.
+Windows ve macOS paketleri kod imzası taşımaz: Windows'ta SmartScreen uyarısı çıkarsa **Ek bilgi → Yine de çalıştır** deyin; macOS'ta `Devuz.app`'i `/Applications` içine sürükleyip Gatekeeper "hasarlı" veya engelli uyarısı verirse `xattr -cr /Applications/Devuz.app` çalıştırın. Bu çatalda otomatik üst kaynak güncellemeleri varsayılan olarak kapalıdır.
 
-Linux'ta `mpv`'yi paket yöneticisiyle kurun (`sudo apt install mpv`). HLS akışlarını indirmek için `ffmpeg` PATH'te olmalıdır. Cloudflare çözümü için Edge, Chrome, Chromium veya Brave kurulu olmalıdır.
+macOS'ta `brew install mpv`, Linux'ta paket yöneticisiyle (`sudo apt install mpv`) `mpv` kurun. HLS akışlarını indirmek için `ffmpeg` PATH'te olmalıdır. Cloudflare çözümü için Edge, Chrome, Chromium veya Brave kurulu olmalıdır.
 
-Veriler Windows'ta `%APPDATA%\Seyir`, Linux'ta `~/.local/share/seyir` altında tutulur (ayarlar, geçmiş, önbellek, `seyir.log`). İndirilenler `~/Downloads/Seyir` klasörüne gider.
+Veriler Windows'ta `%APPDATA%\Seyir`, macOS'ta `~/Library/Application Support/Seyir`, Linux'ta `~/.local/share/seyir` altında tutulur (ayarlar, geçmiş, önbellek, `seyir.log`). İndirilenler `~/Downloads/Seyir` klasörüne gider.
 
 ## İlk açılış
 
@@ -126,6 +126,7 @@ Gereksinimler: JDK 21 (Gradle toolchain ile kendisi bulur ya da indirir) ve git.
 ./gradlew :app:run                  # uygulamayı çalıştır
 ./gradlew :app:createDistributable  # uygulama imajı: app/build/compose/binaries/main/app
 ./gradlew :app:packageMsi :app:packageExe        # Windows paketleri
+./gradlew :app:packageDmg                         # macOS paketi (macOS'ta)
 ./gradlew :app:packageDeb :app:packageRpm        # Linux paketleri (Linux'ta)
 ./gradlew :core:test                # birim testleri (ağ/pencere açanlar için -PmanualTests ekleyin)
 ```

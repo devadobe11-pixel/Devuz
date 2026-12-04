@@ -109,4 +109,4 @@ jobs:
           rm -f dist/macos/SHA256SUMS-macos-*.txt
           ls -lh dist/macos
           cat dist/macos/SHA256SUMS-macos.txt
-          gh release upload "$TAG" dist/macos/* --clobber
+          gh release upload -R "${{ github.repository }}" "$TAG" dist/macos/* --clobber

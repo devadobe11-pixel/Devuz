@@ -43,6 +43,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
@@ -114,6 +115,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -715,14 +717,22 @@ private fun SeekBar(
                 thumbnails != null && hoverBucket != null && previewBucket != null && abs(hoverBucket - previewBucket!!) <= 1L
             }
             val boxWidth = if (image != null) PREVIEW_WIDTH else 68.dp
-            val boxPx = with(density) { boxWidth.toPx() }
             val imageHeight = image?.let { PREVIEW_WIDTH * (it.height.toFloat() / it.width) } ?: 0.dp
-            val x = (hover - boxPx / 2).coerceIn(0f, (width - boxPx).coerceAtLeast(0f))
-            val lift = with(density) { (imageHeight + 36.dp).roundToPx() }
+            val gapPx = with(density) { 10.dp.roundToPx() }
             val popupShape = RoundedCornerShape(8.dp)
             Column(
-                Modifier.zIndex(1f)
-                    .offset { IntOffset(x.roundToInt(), -lift) }
+                Modifier.align(Alignment.TopStart)
+                    .zIndex(1f)
+                    .layout { measurable, _ ->
+                        // Measure unconstrained so SeekBar's 26.dp height never squishes the preview popup
+                        val placeable = measurable.measure(Constraints())
+                        layout(0, 0) {
+                            val px = (hover - placeable.width / 2f)
+                                .roundToInt()
+                                .coerceIn(0, (width - placeable.width).coerceAtLeast(0))
+                            placeable.placeRelative(px, -(placeable.height + gapPx))
+                        }
+                    }
                     .width(boxWidth)
                     .shadow(12.dp, popupShape)
                     .clip(popupShape)

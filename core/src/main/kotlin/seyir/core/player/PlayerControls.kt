@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.math.abs
 
 /** mpv'deki bir ses, altyazı ya da görüntü izi (`track-list` öğesi). */
 data class MediaTrack(
@@ -97,9 +98,16 @@ sealed interface ControlCommand {
  * Gömülü oynatıcının denetimi: durum akışı ([state]) ve komutlar. Komutlar her iş parçacığından gönderilebilir;
  * açık mpv süreci yoksa atılır. Durum, süreç değiştikçe (yeni bölüm, yeni süreç) aynı nesnede güncellenir.
  */
-class PlayerControls internal constructor() {
+class PlayerControls internal constructor(
+    private val nowNs: () -> Long = System::nanoTime,
+) {
     private val mutableState = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = mutableState.asStateFlow()
+
+    private class SeekHold(val target: Double, val untilNs: Long)
+
+    @Volatile
+    private var seekHold: SeekHold? = null
 
     internal val queue = ConcurrentLinkedQueue<ControlCommand>()
 
@@ -143,8 +151,16 @@ class PlayerControls internal constructor() {
         when (command) {
             is ControlCommand.SetPaused -> s.copy(paused = command.paused)
             ControlCommand.TogglePause -> s.copy(paused = !s.paused)
-            is ControlCommand.SeekTo -> s.copy(position = command.seconds.coerceAtLeast(0.0))
-            is ControlCommand.SeekBy -> s.position?.let { s.copy(position = (it + command.seconds).coerceAtLeast(0.0)) } ?: s
+            is ControlCommand.SeekTo -> {
+                val target = command.seconds.coerceAtLeast(0.0)
+                seekHold = SeekHold(target, nowNs() + SEEK_HOLD_NS)
+                s.copy(position = target)
+            }
+            is ControlCommand.SeekBy -> s.position?.let {
+                val target = (it + command.seconds).coerceAtLeast(0.0)
+                seekHold = SeekHold(target, nowNs() + SEEK_HOLD_NS)
+                s.copy(position = target)
+            } ?: s
             is ControlCommand.SetVolume -> s.copy(volume = command.volume, muted = false)
             is ControlCommand.SetMuted -> s.copy(muted = command.muted)
             is ControlCommand.SetSpeed -> s.copy(speed = command.speed)
@@ -157,14 +173,31 @@ class PlayerControls internal constructor() {
 
     internal fun update(transform: (PlayerState) -> PlayerState) = mutableState.update(transform)
 
+    /** Applies polled `time-pos`/`demuxer-cache-time` without overwriting an active seek target mid-flight. */
+    internal fun applyPoll(position: Double?, cachedUntil: Double?) = mutableState.update { s ->
+        val hold = seekHold
+        val nextPos = when {
+            hold == null -> position ?: s.position
+            position != null && (nowNs() >= hold.untilNs || (!s.seeking && abs(position - hold.target) <= SEEK_SETTLE_S)) -> {
+                seekHold = null
+                position
+            }
+            else -> hold.target
+        }
+        s.copy(position = nextPos, cachedUntil = cachedUntil)
+    }
+
     /** Süreç kapandı: kullanıcının ses ayarı korunur, gerisi sıfırlanır. */
     internal fun reset() {
+        seekHold = null
         queue.clear()
         mutableState.update { PlayerState(volume = it.volume, muted = it.muted) }
     }
 
     companion object {
         const val MAX_VOLUME = 130.0
+        private const val SEEK_HOLD_NS = 1_500_000_000L
+        private const val SEEK_SETTLE_S = 2.0
     }
 }
 

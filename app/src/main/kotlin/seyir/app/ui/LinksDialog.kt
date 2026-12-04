@@ -90,6 +90,7 @@ fun LinksDialog(controller: AppController, context: PlayContext, onDismiss: () -
     val layers = remember(context) { mutableStateMapOf<String, List<HlsVariant>>() }
 
     fun play(link: ExtractorLink, quality: QualityTarget? = null) {
+        autoStarted = true
         // Açılamazsa pencerede görünen sıradaki kaynaklar sırayla denenir
         controller.playback.play(context, link, subtitles.toList(), alternatives = orderedLinks(links.toList()), quality = quality)
         onDismiss()
@@ -251,7 +252,7 @@ fun LinksDialog(controller: AppController, context: PlayContext, onDismiss: () -
     }
 }
 
-private const val AUTOPLAY_GRACE_MS = 8_000L
+private const val AUTOPLAY_GRACE_MS = 2_500L
 
 /** Kaynaklar penceresi açıldıktan sonra dışarı tıklamanın kapatma sayılmadığı süre (çift tıklama aralığı). */
 private const val DISMISS_GUARD_MS = 600L

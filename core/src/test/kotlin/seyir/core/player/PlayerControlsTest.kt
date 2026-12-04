@@ -139,4 +139,30 @@ class PlayerControlsTest {
         // Başka bir tuvale (yeni pencere kimliği) yüklenen dosya yeni süreç ister
         assertFalse(key == HostKey.of(PlayRequest(url = "u", title = "t", ui = ui, embed = 10L)))
     }
+
+    @Test
+    fun `seek hold keeps optimistic target until mpv catches up or hold expires`() {
+        var now = 0L
+        val controls = PlayerControls(nowNs = { now })
+        controls.wake = {}
+        controls.update { it.copy(position = 10.0) }
+
+        controls.seekTo(120.0)
+        // Stale time-pos read immediately after seek must not snap bar back to 10s
+        controls.applyPoll(position = 10.0, cachedUntil = 25.0)
+        assertEquals(120.0, controls.state.value.position)
+        assertEquals(25.0, controls.state.value.cachedUntil)
+
+        // Once mpv finishes seeking near target and seeking=false, hold releases cleanly
+        controls.applyPoll(position = 119.5, cachedUntil = 140.0)
+        assertEquals(119.5, controls.state.value.position)
+
+        // Even if target was clamped past duration, hold expires after 1.5s so real time-pos resumes
+        controls.seekTo(999.0)
+        controls.applyPoll(position = 500.0, cachedUntil = null)
+        assertEquals(999.0, controls.state.value.position)
+        now += 1_600_000_000L
+        controls.applyPoll(position = 500.0, cachedUntil = null)
+        assertEquals(500.0, controls.state.value.position)
+    }
 }

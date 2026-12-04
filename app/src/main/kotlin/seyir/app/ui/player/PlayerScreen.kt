@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -76,7 +77,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -142,6 +145,7 @@ import java.awt.event.HierarchyEvent
 import java.awt.event.WindowStateListener
 import java.awt.image.BufferedImage
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -627,9 +631,12 @@ private fun SeekBar(
     var width by remember { mutableIntStateOf(1) }
     var hoverX by remember { mutableStateOf<Float?>(null) }
     var preview by remember(thumbnails) { mutableStateOf<ImageBitmap?>(null) }
+    var previewBucket by remember(thumbnails) { mutableStateOf<Long?>(null) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     val total = duration?.takeIf { it > 0 }
     val canSeek = enabled && total != null
+    val currentTotal by rememberUpdatedState(total)
+    val currentOnSeek by rememberUpdatedState(onSeek)
     val progress = dragFraction ?: if (total != null && position != null) (position / total).toFloat().coerceIn(0f, 1f) else 0f
     val buffered = if (total != null && cachedUntil != null) (cachedUntil / total).toFloat().coerceIn(0f, 1f) else 0f
     val active = canSeek && (hoverX != null || dragFraction != null)
@@ -639,13 +646,14 @@ private fun SeekBar(
     fun fractionAt(x: Float) = (x / width.coerceAtLeast(1)).coerceIn(0f, 1f)
 
     Box(
-        modifier.fillMaxWidth().height(22.dp)
+        modifier.fillMaxWidth().height(26.dp)
             .onSizeChanged { width = it.width }
             .onPointerEvent(PointerEventType.Move) { hoverX = it.changes.firstOrNull()?.position?.x }
             .onPointerEvent(PointerEventType.Exit) { hoverX = null }
-            .pointerInput(canSeek, total) {
-                if (!canSeek || total == null) return@pointerInput
+            .pointerInput(canSeek) {
+                if (!canSeek) return@pointerInput
                 awaitEachGesture {
+                    val activeTotal = currentTotal ?: return@awaitEachGesture
                     val down = awaitFirstDown()
                     dragFraction = fractionAt(down.position.x)
                     down.consume()
@@ -657,9 +665,8 @@ private fun SeekBar(
                             hoverX = change.position.x
                             change.consume()
                         }
-                        dragFraction?.let { onSeek(it * total) }
+                        dragFraction?.let { currentOnSeek(it * activeTotal) }
                     } finally {
-                        // Hareket yarıda kesilirse (süre değişti, dosya kapandı) çubuk sürükleme konumunda donmasın
                         dragFraction = null
                     }
                 }
@@ -681,26 +688,46 @@ private fun SeekBar(
             )
         }
         val hover = hoverX
-        val hoverSeconds = if (active && hover != null && total != null) fractionAt(hover) * total else null
-        // Önizleme karesi: önbellekte yoksa imleç kısa süre durunca istenir; gelene kadar bir önceki kare kalır
-        LaunchedEffect(thumbnails, hoverSeconds?.let { (it / 2).toLong() }) {
-            val seconds = hoverSeconds ?: return@LaunchedEffect
+        val hoverSeconds = if (active && hover != null) fractionAt(hover) * total else null
+        val hoverBucket = hoverSeconds?.let { (it / 2).toLong() }
+        val latestHoverBucket by rememberUpdatedState(hoverBucket)
+        LaunchedEffect(thumbnails, hoverBucket) {
+            val bucket = hoverBucket ?: return@LaunchedEffect
+            val seconds = hoverSeconds
             val source = thumbnails ?: return@LaunchedEffect
-            source.cached(seconds)?.let { preview = it; return@LaunchedEffect }
+            source.cached(seconds)?.let {
+                preview = it
+                previewBucket = bucket
+                return@LaunchedEffect
+            }
             delay(PREVIEW_DEBOUNCE_MS)
-            source.request(seconds, state) { preview = it }
+            source.request(seconds, state) { bitmap ->
+                // Guard against late/stale frames arriving after cursor moved elsewhere
+                if (latestHoverBucket == bucket) {
+                    preview = bitmap
+                    previewBucket = bucket
+                }
+            }
         }
         if (hoverSeconds != null && hover != null) {
-            val image = preview?.takeIf { thumbnails != null }
-            val boxWidth = if (image != null) PREVIEW_WIDTH else 64.dp
+            val cachedNow = thumbnails?.cached(hoverSeconds)
+            val image = cachedNow ?: preview?.takeIf {
+                thumbnails != null && hoverBucket != null && previewBucket != null && abs(hoverBucket - previewBucket!!) <= 1L
+            }
+            val boxWidth = if (image != null) PREVIEW_WIDTH else 68.dp
             val boxPx = with(density) { boxWidth.toPx() }
             val imageHeight = image?.let { PREVIEW_WIDTH * (it.height.toFloat() / it.width) } ?: 0.dp
             val x = (hover - boxPx / 2).coerceIn(0f, (width - boxPx).coerceAtLeast(0f))
-            val lift = with(density) { (imageHeight + 34.dp).roundToPx() }
+            val lift = with(density) { (imageHeight + 36.dp).roundToPx() }
+            val popupShape = RoundedCornerShape(8.dp)
             Column(
-                Modifier.offset { IntOffset(x.roundToInt(), -lift) }
-                    .width(boxWidth).shadow(12.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xF0101014)),
+                Modifier.zIndex(1f)
+                    .offset { IntOffset(x.roundToInt(), -lift) }
+                    .width(boxWidth)
+                    .shadow(12.dp, popupShape)
+                    .clip(popupShape)
+                    .background(Color(0xF5121218))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), popupShape),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (image != null) {
@@ -708,7 +735,7 @@ private fun SeekBar(
                 }
                 Text(
                     formatTime(hoverSeconds),
-                    Modifier.padding(vertical = 3.dp),
+                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White,
                 )

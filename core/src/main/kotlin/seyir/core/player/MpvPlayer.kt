@@ -724,7 +724,7 @@ internal class MpvHost(
         // Dosya başlamadan okunan değerler önceki dosyadan kalma olabilir
         if (!armedBefore || !session.armed) return
         if (embedded && controls.owner === this) {
-            controls.update { it.copy(position = position ?: it.position, cachedUntil = cachedUntil) }
+            controls.applyPoll(position, cachedUntil)
         }
         session.progress.update(position, duration)
         if (position != null) session.fileLoaded = true

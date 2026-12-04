@@ -2,6 +2,7 @@ package seyir.core
 
 import android.app.ActivityManager
 import android.content.Context
+import android.util.LruCache
 import android.webkit.CookieManager
 import android.webkit.WebView
 import com.lagradost.cloudstream3.CloudStreamApp
@@ -79,7 +80,16 @@ class CloudStreamShimsTest {
         val out = File(tempDir, "out").apply { mkdirs() }
         val java = File(src, "demo/Main.java").apply {
             parentFile.mkdirs()
-            writeText("package demo; public class Main { android.content.SharedPreferences p; }")
+            writeText(
+                """
+                package demo;
+                public class Main {
+                    android.content.SharedPreferences p;
+                    android.util.LruCache<String, String> cache = new android.util.LruCache<>(2);
+                    int pid = android.os.Process.myPid();
+                }
+                """.trimIndent(),
+            )
         }
         val code = ToolProvider.getSystemJavaCompiler()
             .run(null, null, null, "-classpath", System.getProperty("java.class.path"), "-d", out.path, java.path)
@@ -114,6 +124,15 @@ class CloudStreamShimsTest {
         val mem = ActivityManager.MemoryInfo().also(am::getMemoryInfo)
         assertTrue(mem.totalMem > 0)
         WebView(Context()).getSettings().javaScriptEnabled = true
+        assertTrue(android.os.Process.myPid() > 0)
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+        val cache = LruCache<String, Int>(2)
+        cache.put("a", 1)
+        cache.put("b", 2)
+        assertEquals(1, cache.get("a"))
+        cache.put("c", 3)
+        assertNull(cache.get("b"))
+        assertEquals(listOf("a", "c"), cache.snapshot().keys.toList())
 
         val paginatedApi = object : MainAPI() {
             override var name = "Paged"

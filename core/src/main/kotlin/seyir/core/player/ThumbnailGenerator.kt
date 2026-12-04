@@ -4,6 +4,7 @@ import seyir.core.AppDirs
 import seyir.core.SeyirLog
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -50,6 +51,7 @@ class ThumbnailGenerator(
 
     /** Önceki istek zaman aşımına uğradı; geç gelen karesi sonraki isteğe karışmasın diye önce o beklenir. */
     private var lateFrame = false
+    private var lastFrameBytes: ByteArray? = null
 
     /** Uygulama kapanırken süreci öldürür (daemon üretim iş parçacığı o sırada çalışmayabilir). */
     private val shutdownHook = Thread({ process?.destroyForcibly() }, "seyir-thumbnails-exit")
@@ -91,18 +93,22 @@ class ThumbnailGenerator(
             while (System.nanoTime() < until && frameFile.lastModified() == modified && !closed) Thread.sleep(25)
             lateFrame = false
         }
-        val before = if (frameFile.isFile) frameFile.lastModified() else 0L
+        val beforeTime = runCatching { Files.getLastModifiedTime(frameFile.toPath()).toInstant() }.getOrNull()
         val response = ipc.request(listOf("seek", String.format(Locale.ROOT, "%.3f", seconds), "absolute+keyframes"))
         if (!response.isSuccess) return null
-        // Kare dosyası her yeni karede baştan yazılır; değişmesi ve boyutunun tamamlanması beklenir
+        // Wait for either higher-precision mtime change or different frame bytes (handles 1s FS mtime granularity)
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(if (warm) FRAME_TIMEOUT_MS else FIRST_FRAME_TIMEOUT_MS)
         while (System.nanoTime() < deadline && !closed) {
-            if (frameFile.isFile && frameFile.length() == frameBytes.toLong() && frameFile.lastModified() != before) {
-                Thread.sleep(15)
-                val bytes = runCatching { frameFile.readBytes() }.getOrNull()
-                if (bytes != null && bytes.size == frameBytes) {
-                    warm = true
-                    return Thumbnail(seconds, width, height, bytes)
+            if (frameFile.isFile && frameFile.length() == frameBytes.toLong()) {
+                val modified = runCatching { Files.getLastModifiedTime(frameFile.toPath()).toInstant() }.getOrNull()
+                if (modified != beforeTime || lastFrameBytes == null) {
+                    Thread.sleep(15)
+                    val bytes = runCatching { frameFile.readBytes() }.getOrNull()
+                    if (bytes != null && bytes.size == frameBytes && (modified != beforeTime || !bytes.contentEquals(lastFrameBytes))) {
+                        lastFrameBytes = bytes
+                        warm = true
+                        return Thumbnail(seconds, width, height, bytes)
+                    }
                 }
             }
             Thread.sleep(25)
@@ -169,7 +175,7 @@ class ThumbnailGenerator(
         add("--sub-auto=no")
         add("--hr-seek=no")
         add("--demuxer-readahead-secs=0")
-        add("--demuxer-max-bytes=512KiB")
+        add("--demuxer-max-bytes=2MiB")
         add("--demuxer-lavf-o=extension_picky=0")
         add("--vd-lavc-skiploopfilter=all")
         add("--vd-lavc-software-fallback=1")
@@ -190,6 +196,7 @@ class ThumbnailGenerator(
     private fun shutdownProcess() {
         val ipc = client
         client = null
+        lastFrameBytes = null
         runCatching { ipc?.request(listOf("quit")) }
         runCatching { ipc?.close() }
         val proc = synchronized(lock) { process.also { process = null } }
@@ -220,10 +227,10 @@ class ThumbnailGenerator(
 
         /** Sürecin açılıp yayını yüklemesi için en uzun süre. */
         private const val CONNECT_TIMEOUT_S = 25L
-        private const val FRAME_TIMEOUT_MS = 2_500L
+        private const val FRAME_TIMEOUT_MS = 4_500L
         private const val FIRST_FRAME_TIMEOUT_MS = 20_000L
         private const val LATE_FRAME_WAIT_MS = 1_500L
-        private const val RETRY_AFTER_MS = 30_000L
+        private const val RETRY_AFTER_MS = 8_000L
 
         /** Önizleme genişliği (piksel); yükseklik videonun en-boy oranından, çift sayıya yuvarlanarak. */
         const val WIDTH = 288

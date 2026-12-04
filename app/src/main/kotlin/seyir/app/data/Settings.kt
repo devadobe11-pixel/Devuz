@@ -21,7 +21,7 @@ data class AppSettings(
     val browserPath: String = "",
     val solveCloudflare: Boolean = true,
     val subtitleLang: String = "tr",
-    val autoPlayBest: Boolean = false,
+    val autoPlayBest: Boolean = true,
     /** Bir bölüm sonuna kadar izlenince dizinin sıradaki bölümü kendiliğinden açılır. */
     val autoplayNext: Boolean = true,
     /** Varsayılan video kalitesi: [seyir.core.hls.QualityPreference.id] ("highest", "p1080", "p720", "p480", "lowest"). */

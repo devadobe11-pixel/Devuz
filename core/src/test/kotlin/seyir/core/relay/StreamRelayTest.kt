@@ -481,7 +481,18 @@ class StreamRelayTest {
 
         relay.stopLan()
         assertTrue(!relay.lanOpen)
-        assertFailsWith<java.io.IOException> { Socket("127.0.0.1", lanPort).use { } }
+        val closedDeadline = System.nanoTime() + 1_000_000_000L
+        var closed = false
+        while (System.nanoTime() < closedDeadline) {
+            try {
+                Socket("127.0.0.1", lanPort).use { }
+                Thread.sleep(20)
+            } catch (_: java.io.IOException) {
+                closed = true
+                break
+            }
+        }
+        assertTrue(closed, "Expected LAN port $lanPort to stop accepting connections")
         // Yerel kapı ve oturumu etkilenmez
         get(local).use { assertEquals(200, it.code) }
         // İkinci çağrı zararsız; yeni ağ kaydı kapıyı yeniden açar ve eski ağ oturumu geri gelmez

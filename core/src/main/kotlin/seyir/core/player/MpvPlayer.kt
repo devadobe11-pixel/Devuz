@@ -696,6 +696,7 @@ internal class MpvHost(
         } catch (e: Throwable) {
             SeyirLog.w(TAG, "onExit dinleyicisi hata verdi", e)
         }
+        session.finished.countDown()
         safely("onFinished") {
             session.listener.onFinished(
                 PlaybackSummary(
@@ -713,7 +714,6 @@ internal class MpvHost(
                 )
             )
         }
-        session.finished.countDown()
     }
 
     private fun poll(client: MpvIpcClient, session: MpvSession) {

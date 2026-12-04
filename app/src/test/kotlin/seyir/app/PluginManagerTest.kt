@@ -1,9 +1,12 @@
 package seyir.app
 
+import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import seyir.core.PluginLoader
 import seyir.app.testplugin.SamplePlugin
 import java.io.File
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
@@ -243,5 +246,27 @@ class PluginManagerTest {
     @Test
     fun `guvensiz depo adresi okunmaz`() {
         assertFailsWith<InsecureUrlException> { runBlocking { manager.fetchRepository("http://example.com/plugins.json") } }
+    }
+
+    @Test
+    fun `fetchRepository retries with client User-Agent when host returns 403 to browser UA`() {
+        val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+        server.createContext("/plugins.json") { exchange ->
+            val ua = exchange.requestHeaders.getFirst("User-Agent").orEmpty()
+            val (code, body) = if (ua.startsWith("okhttp/")) {
+                200 to """[{"url":"Demo.jar","internalName":"Demo","version":1}]""".toByteArray()
+            } else {
+                403 to "Browser update required".toByteArray()
+            }
+            exchange.sendResponseHeaders(code, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val repo = runBlocking { manager.fetchRepository("http://localhost:${server.address.port}/plugins.json") }
+            assertEquals(listOf("Demo"), repo.plugins.map { it.internalName })
+        } finally {
+            server.stop(0)
+        }
     }
 }

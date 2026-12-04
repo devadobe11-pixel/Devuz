@@ -146,7 +146,13 @@ class PluginManager(
         var current = url
         repeat(MAX_REDIRECTS + 1) {
             UrlPolicy.require(current)
-            val response = app.get(current, headers = authHeaders(current), allowRedirects = false)
+            val headers = authHeaders(current)
+            var response = app.get(current, headers = headers, allowRedirects = false)
+            if (response.code == 403) {
+                // Hosts like CodeFloe block default browser User-Agents without TLS fingerprint headers
+                runCatching { response.body.close() }
+                response = app.get(current, headers = headers + ("User-Agent" to CLIENT_USER_AGENT), allowRedirects = false)
+            }
             val location = response.headers["Location"]
             if (response.code !in REDIRECT_CODES || location == null) return response
             runCatching { response.body.close() }
@@ -533,6 +539,7 @@ class PluginManager(
         private const val RETIRE_DELAY_MS = 30_000L
         private const val DOWNLOAD_PARALLELISM = 3
         private const val MAX_REDIRECTS = 5
+        private const val CLIENT_USER_AGENT = "okhttp/5.3.2"
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
         private val GITHUB_HOSTS = setOf("github.com", "raw.githubusercontent.com", "api.github.com", "objects.githubusercontent.com")
         private val SHA256_HEX = Regex("^[0-9a-fA-F]{64}$")

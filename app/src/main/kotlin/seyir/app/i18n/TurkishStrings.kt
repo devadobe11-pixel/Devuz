@@ -201,7 +201,14 @@ object TurkishStrings : UiStrings() {
     override fun sourceSwitched(name: String) = "Kaynak açılamadı, şuna geçildi: $name"
     override fun allSourcesFailed(tried: Int, reason: String) = "Hiçbir kaynak açılamadı ($tried denendi). Son hata: $reason"
     override fun playerStartFailed(reason: String?) = "mpv başlatılamadı: $reason"
-    override fun playerExitedWithCode(code: Int, tail: String) = "mpv $code koduyla kapandı" + if (tail.isNotEmpty()) ": $tail" else ""
+    override fun playerExitedWithCode(code: Int, tail: String): String {
+        val suffix = if (tail.isNotEmpty()) ": $tail" else ""
+        return if (code == -1073741515) {
+            "mpv başlatılamadı (eksik Windows DLL, kod $code — VC++ Redistributable veya Media Feature Pack kurun)$suffix"
+        } else {
+            "mpv $code koduyla kapandı$suffix"
+        }
+    }
     override fun playerSessionFailed(reason: String?) = "Oynatma hatası: $reason"
     override val subtitleFallbackTitle = "Altyazı"
     override val downloadQueued = "Sırada"

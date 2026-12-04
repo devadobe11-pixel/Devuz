@@ -99,4 +99,14 @@ class MpvLocatorTest {
         val result = runCatching { MpvCommand(emptyList()) }
         assertEquals(true, result.isFailure)
     }
+
+    @Test
+    fun `processBuilder appends runtime bin to Windows PATH once`() {
+        val fakeJavaHome = tempDir()
+        val runtimeBin = File(fakeJavaHome, "bin").apply { mkdirs(); deleteOnExit() }
+        val pb = MpvLocator.processBuilder(listOf("mpv"), javaHome = fakeJavaHome.absolutePath, windows = true)
+        val pathKey = pb.environment().keys.firstOrNull { it.equals("PATH", ignoreCase = true) } ?: "PATH"
+        val entries = pb.environment()[pathKey]!!.split(File.pathSeparatorChar)
+        assertEquals(1, entries.count { it.equals(runtimeBin.absolutePath, ignoreCase = true) })
+    }
 }

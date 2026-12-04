@@ -130,6 +130,13 @@ try {
     foreach ($junk in @('doc', 'installer', 'updater.bat', 'mpv-register.bat', 'mpv-unregister.bat', 'mpv.com')) {
         Remove-Item -Recurse -Force (Join-Path $OutDir $junk) -ErrorAction SilentlyContinue
     }
+    # Bazı Windows VM/eski GPU kurulumlarında System32\vulkan-1.dll olmayıp mpv -1073741515 ile çöker; loader'ı ekle
+    $vkDst = Join-Path $OutDir 'vulkan-1.dll'
+    $vkSys = Join-Path $env:WINDIR 'System32\vulkan-1.dll'
+    if (-not (Test-Path $vkDst)) {
+        if (Test-Path $vkSys) { Copy-Item -Force $vkSys $vkDst }
+        else { Write-Warning 'System32\vulkan-1.dll bulunamadı; hedef makinede Vulkan Runtime gerekebilir.' }
+    }
 } finally {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }

@@ -126,12 +126,12 @@ internal interface MpvRuntime {
 internal class RealMpvRuntime(private val command: MpvCommand) : MpvRuntime {
     override fun newEndpoint(): String = MpvIpcTransports.newEndpoint(AppDirs.isWindows, command.sandboxIpcDir)
 
-    override fun start(argv: List<String>): Process = ProcessBuilder(argv).redirectErrorStream(true).start()
+    override fun start(argv: List<String>): Process = MpvLocator.processBuilder(argv).redirectErrorStream(true).start()
 
     override fun open(endpoint: String): IpcTransport = MpvIpcTransports.open(endpoint, AppDirs.isWindows)
 
     override fun versionOutput(): String? = try {
-        val process = ProcessBuilder(command.argv + "--version").redirectErrorStream(true).start()
+        val process = MpvLocator.processBuilder(command.argv + "--version").redirectErrorStream(true).start()
         runCatching { process.outputStream.close() }
         val output = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         if (process.waitFor(5, TimeUnit.SECONDS)) output else null.also { process.destroyForcibly() }

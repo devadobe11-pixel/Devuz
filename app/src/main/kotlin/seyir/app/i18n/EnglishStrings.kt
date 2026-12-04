@@ -201,7 +201,14 @@ object EnglishStrings : UiStrings() {
     override fun sourceSwitched(name: String) = "Source failed to open, switched to: $name"
     override fun allSourcesFailed(tried: Int, reason: String) = "No source could be opened ($tried tried). Last error: $reason"
     override fun playerStartFailed(reason: String?) = "Couldn't start mpv: $reason"
-    override fun playerExitedWithCode(code: Int, tail: String) = "mpv exited with code $code" + if (tail.isNotEmpty()) ": $tail" else ""
+    override fun playerExitedWithCode(code: Int, tail: String): String {
+        val suffix = if (tail.isNotEmpty()) ": $tail" else ""
+        return if (code == -1073741515) {
+            "mpv could not start (missing Windows DLL, code $code — install VC++ Redistributable or Media Feature Pack)$suffix"
+        } else {
+            "mpv exited with code $code$suffix"
+        }
+    }
     override fun playerSessionFailed(reason: String?) = "Playback error: $reason"
     override val subtitleFallbackTitle = "Subtitle"
     override val downloadQueued = "Queued"

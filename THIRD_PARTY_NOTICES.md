@@ -31,6 +31,7 @@ signatures of Android and CloudStream APIs so that CloudStream plugins compile f
 | Component | License | Project |
 |---|---|---|
 | mpv (build by shinchiro/mpv-winbuild-cmake) | GPL-2.0-or-later (this build) | https://mpv.io, https://github.com/shinchiro/mpv-winbuild-cmake |
+| Vulkan Loader (`vulkan-1.dll`) | Apache-2.0 | https://github.com/KhronosGroup/Vulkan-Loader |
 | Java runtime (jlink image of the JDK used for packaging) | GPL-2.0 with Classpath Exception | https://openjdk.org |
 
 On Linux, Seyir uses the system mpv.

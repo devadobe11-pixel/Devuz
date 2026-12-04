@@ -119,7 +119,7 @@ class ThumbnailGenerator(
         val argv = command.argv + args(ep) + url
         val proc = synchronized(lock) {
             if (closed) return null
-            ProcessBuilder(argv).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().also {
+            MpvLocator.processBuilder(argv).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().also {
                 process = it
                 runCatching { Runtime.getRuntime().addShutdownHook(shutdownHook) }
             }

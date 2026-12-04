@@ -68,7 +68,7 @@ object MpvUi {
         // Flatpak kum havuzu arayüz klasörünü göremez
         if (command.sandboxIpcDir != null) return false
         return try {
-            val process = ProcessBuilder(command.argv + "--version").redirectErrorStream(true).start()
+            val process = MpvLocator.processBuilder(command.argv + "--version").redirectErrorStream(true).start()
             runCatching { process.outputStream.close() }
             val output = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             if (!process.waitFor(5, TimeUnit.SECONDS)) {

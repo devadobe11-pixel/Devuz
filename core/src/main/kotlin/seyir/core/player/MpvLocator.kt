@@ -132,4 +132,24 @@ object MpvLocator {
     } catch (_: Exception) {
         false
     }
+
+    /**
+     * Windows'ta jlink çalışma zamanının `bin/` klasörünü (api-ms-win-crt/ucrtbase/vcruntime) `PATH`
+     * sonuna ekleyerek `mpv.exe` için DLL eksikliği (-1073741515) riskini azaltır.
+     */
+    internal fun processBuilder(
+        argv: List<String>,
+        javaHome: String? = System.getProperty("java.home"),
+        windows: Boolean = AppDirs.isWindows,
+    ): ProcessBuilder = ProcessBuilder(argv).apply {
+        if (!windows) return@apply
+        val runtimeBin = javaHome?.takeIf { it.isNotBlank() }?.let { File(it, "bin") }?.takeIf { it.isDirectory } ?: return@apply
+        val env = environment()
+        val pathKey = env.keys.firstOrNull { it.equals("PATH", ignoreCase = true) } ?: "PATH"
+        val current = env[pathKey].orEmpty()
+        val entries = current.split(File.pathSeparatorChar).filter { it.isNotEmpty() }
+        if (entries.none { it.equals(runtimeBin.absolutePath, ignoreCase = true) }) {
+            env[pathKey] = if (current.isEmpty()) runtimeBin.absolutePath else "$current${File.pathSeparator}${runtimeBin.absolutePath}"
+        }
+    }
 }

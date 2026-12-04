@@ -64,6 +64,7 @@ jobs:
 
       - name: Smoke-test installed .deb package on Ubuntu (Xvfb + mpv)
         run: |
+          sudo mkdir -p /usr/share/desktop-directories /usr/share/applications
           sudo apt-get install -y --no-install-recommends xvfb ./dist/linux/devuz_*.deb
           echo "=== Installed .deb bin files ==="
           dpkg -L devuz | grep -E '/bin/'

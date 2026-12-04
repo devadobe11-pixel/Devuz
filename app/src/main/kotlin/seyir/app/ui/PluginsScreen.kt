@@ -413,6 +413,7 @@ private fun RepositoriesTab(
     val t = LocalStrings.current
     val urls = controller.settings.repositories
     var input by remember { mutableStateOf("") }
+    var adding by remember { mutableStateOf(false) }
 
     fun load(url: String, openPicker: Boolean = false) {
         repos[url] = RepoState()
@@ -448,16 +449,26 @@ private fun RepositoriesTab(
     }
 
     fun add() {
-        val value = input.trim()
-        if (!value.startsWith("http")) return
-        input = ""
-        if (value.substringBefore('?').let { it.endsWith(".jar") || it.endsWith(".cs3") }) {
-            // Tek eklenti adresi: depo kaydetmeden doğrudan kurulur
-            install(RepositoryPlugin(url = value, internalName = value.substringBefore('?').substringAfterLast('/').removeSuffix(".jar").removeSuffix(".cs3")), source = null)
-            return
+        val raw = input.trim()
+        if (raw.isEmpty() || adding) return
+        adding = true
+        controller.scope.launch {
+            val resolvedResult = withContext(Dispatchers.IO) { runCatching { controller.plugins.resolveRepositoryInput(raw) } }
+            adding = false
+            resolvedResult.onFailure {
+                onMessage(it.message ?: it::class.simpleName.orEmpty())
+                return@launch
+            }
+            val value = resolvedResult.getOrThrow()
+            input = ""
+            if (value.substringBefore('?').let { it.endsWith(".jar") || it.endsWith(".cs3") }) {
+                // Tek eklenti adresi: depo kaydetmeden doğrudan kurulur
+                install(RepositoryPlugin(url = value, internalName = value.substringBefore('?').substringAfterLast('/').removeSuffix(".jar").removeSuffix(".cs3")), source = null)
+                return@launch
+            }
+            controller.updateSettings { it.copy(repositories = (it.repositories + value).distinct()) }
+            load(value, openPicker = true)
         }
-        controller.updateSettings { it.copy(repositories = (it.repositories + value).distinct()) }
-        load(value, openPicker = true)
     }
 
     val listState = rememberLazyListState()
@@ -478,7 +489,7 @@ private fun RepositoriesTab(
                             onSubmit = ::add,
                         )
                         Spacer(Modifier.width(10.dp))
-                        SeyirButton(t.add, ::add, icon = Icons.Rounded.Add, enabled = input.trim().startsWith("http"))
+                        SeyirButton(t.add, ::add, icon = Icons.Rounded.Add, enabled = !adding && input.trim().isNotEmpty(), busy = adding)
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(

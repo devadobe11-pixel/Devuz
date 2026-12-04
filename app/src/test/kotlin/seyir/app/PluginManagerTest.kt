@@ -269,4 +269,49 @@ class PluginManagerTest {
             server.stop(0)
         }
     }
+
+    @Test
+    fun `normalizeRepositoryInput handles shortcodes, custom scheme, scheme-less urls, and local paths`() {
+        assertEquals("3737", PluginManager.normalizeRepositoryInput("3737"))
+        assertEquals("megarepo", PluginManager.normalizeRepositoryInput("  cloudstreamrepo://megarepo  "))
+        assertEquals("https://github.com/user/repo", PluginManager.normalizeRepositoryInput("github.com/user/repo"))
+        assertEquals("https://cutt.ly/cspr", PluginManager.normalizeRepositoryInput("cutt.ly/cspr"))
+        assertEquals("https://raw.githubusercontent.com/a/b/repo.json", PluginManager.normalizeRepositoryInput("cloudstreamrepo://https://raw.githubusercontent.com/a/b/repo.json"))
+        assertEquals("C:\\depo\\plugins.json", PluginManager.normalizeRepositoryInput("C:\\depo\\plugins.json"))
+        assertEquals("/tmp/plugins.json", PluginManager.normalizeRepositoryInput("/tmp/plugins.json"))
+    }
+
+    @Test
+    fun `resolveRepositoryInput expands shortcodes and rejects missing codes`() {
+        val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+        server.createContext("/3737") { exchange ->
+            exchange.responseHeaders.add("Location", "http://localhost:${server.address.port}/target/repo.json")
+            exchange.sendResponseHeaders(301, -1)
+            exchange.close()
+        }
+        server.createContext("/target/repo.json") { exchange ->
+            val body = """{"name":"Mega","pluginLists":[]}""".toByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.createContext("/missing") { exchange ->
+            exchange.sendResponseHeaders(404, -1)
+            exchange.close()
+        }
+        server.createContext("/root") { exchange ->
+            exchange.responseHeaders.add("Location", "http://localhost:${server.address.port}/404")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            manager.shortcodeBaseUrl = "http://localhost:${server.address.port}"
+            val resolved = runBlocking { manager.resolveRepositoryInput("3737") }
+            assertEquals("http://localhost:${server.address.port}/target/repo.json", resolved)
+            assertFailsWith<IllegalArgumentException> { runBlocking { manager.resolveRepositoryInput("missing") } }
+            assertFailsWith<IllegalArgumentException> { runBlocking { manager.resolveRepositoryInput("root") } }
+        } finally {
+            server.stop(0)
+        }
+    }
 }

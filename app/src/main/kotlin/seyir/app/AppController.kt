@@ -199,7 +199,7 @@ class AppController(parentScope: CoroutineScope) {
             pluginActions.refreshDomains(apis)
             DevScript.runIfRequested(this@AppController)
             if (settings.autoUpdatePlugins || settings.autoInstallNewPlugins) pluginActions.autoUpdatePlugins()
-            if (settings.checkAppUpdates) updates.check()
+            updates.startPolling()
         }
     }
 

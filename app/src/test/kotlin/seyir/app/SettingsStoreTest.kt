@@ -96,4 +96,16 @@ class SettingsStoreTest {
         assertEquals("ghp_dpapi_deneme", WindowsDpapi.unprotect(protected))
         assertEquals(null, WindowsDpapi.unprotect("dpapi:bozuk"))
     }
+
+    @Test
+    fun `checkAppUpdates defaults true and migrates pre-1_0_4 config once`() {
+        assertTrue(SettingsStore(File(dir, "fresh.json"), cipher = null).current.checkAppUpdates)
+        file.writeText("""{"checkAppUpdates":false,"language":"en"}""")
+        val migrated = SettingsStore(file, cipher = null)
+        assertTrue(migrated.current.checkAppUpdates)
+        assertTrue(migrated.current.appUpdatesDefaulted)
+        // Once migrated, user disabling checkAppUpdates stays respected across reloads
+        migrated.update { it.copy(checkAppUpdates = false) }
+        assertFalse(SettingsStore(file, cipher = null).current.checkAppUpdates)
+    }
 }

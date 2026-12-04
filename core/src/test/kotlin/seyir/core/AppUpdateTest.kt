@@ -59,4 +59,25 @@ class AppUpdateTest {
         assertNull(AppUpdate.installerFor(release, windows = false))
         assertNull(AppUpdate.parseRelease(jacksonObjectMapper().readTree("""{"message":"Not Found"}""")))
     }
+
+    @Test
+    fun detectsPlatformAssetReadinessAndWindowsSums() {
+        val emptyRelease = AppRelease("1.0.4", "Devuz 1.0.4", null, "https://github.com/o/r/1.0.4", emptyMap())
+        assertFalse(AppUpdate.hasPlatformAsset(emptyRelease, "Windows 11"))
+        assertFalse(AppUpdate.hasPlatformAsset(emptyRelease, "Mac OS X"))
+        assertFalse(AppUpdate.hasPlatformAsset(emptyRelease, "Linux"))
+
+        val built = emptyRelease.copy(
+            assets = mapOf(
+                "Devuz-1.0.4.exe" to "https://api.github.com/a/1",
+                "SHA256SUMS-windows.txt" to "https://api.github.com/a/2",
+                "Devuz-1.0.4-macos-arm64.dmg" to "https://api.github.com/a/3",
+                "devuz_1.0.4_amd64.deb" to "https://api.github.com/a/4",
+            ),
+        )
+        assertTrue(AppUpdate.hasPlatformAsset(built, "Windows 11"))
+        assertTrue(AppUpdate.hasPlatformAsset(built, "Mac OS X"))
+        assertTrue(AppUpdate.hasPlatformAsset(built, "Linux"))
+        assertEquals("SHA256SUMS-windows.txt", AppUpdate.checksumAssetFor(built)?.key)
+    }
 }

@@ -134,7 +134,8 @@ class PluginManager(
      * Özel GitHub depoları için erişim anahtarı (Ayarlar). Yalnız GitHub adreslerine gönderilir;
      * başka bir siteye giden isteğe asla eklenmez.
      */
-    var githubToken: () -> String? = { null }
+    internal var githubToken: () -> String? = { null }
+    internal var shortcodeBaseUrl: String = SHORTCODE_BASE_URL
 
     private fun authHeaders(url: String): Map<String, String> = authHeadersFor(url, githubToken())
 
@@ -159,6 +160,45 @@ class PluginManager(
             current = UrlPolicy.resolve(current, location)
         }
         throw IllegalStateException(I18n.current.tooManyRedirects)
+    }
+
+    /** Resolves shortcodes (`megarepo`, `3737`), `cloudstreamrepo://` links, or scheme-less hosts into a direct URL. */
+    suspend fun resolveRepositoryInput(input: String): String {
+        val normalized = normalizeRepositoryInput(input)
+        require(normalized.isNotEmpty()) { I18n.current.notARepository }
+        val shortHost = UrlPolicy.hostOf(shortcodeBaseUrl)
+        val normalizedHost = UrlPolicy.hostOf(normalized)
+        val target = when {
+            isShortcode(normalized) -> "${shortcodeBaseUrl.trimEnd('/')}/$normalized"
+            normalizedHost != null && normalizedHost == shortHost -> normalized
+            else -> return normalized
+        }
+        return resolveShortcodeUrl(target, normalized)
+    }
+
+    private suspend fun resolveShortcodeUrl(target: String, label: String): String {
+        var current = target
+        val shortRoot = shortcodeBaseUrl.trimEnd('/')
+        val shortHost = UrlPolicy.hostOf(shortcodeBaseUrl)
+        repeat(MAX_REDIRECTS + 1) {
+            UrlPolicy.require(current)
+            val response = app.get(current, allowRedirects = false)
+            val code = response.code
+            val location = response.headers["Location"]
+            runCatching { response.body.close() }
+            if (code !in REDIRECT_CODES || location.isNullOrBlank()) {
+                if (current != target && response.isSuccessful) return current
+                throw IllegalArgumentException(I18n.current.shortcodeNotFound(label))
+            }
+            val resolved = UrlPolicy.resolve(current, location)
+            if (resolved.trimEnd('/').equals(shortRoot, ignoreCase = true) || resolved.startsWith("$shortRoot/404", ignoreCase = true)) {
+                throw IllegalArgumentException(I18n.current.shortcodeNotFound(label))
+            }
+            UrlPolicy.require(resolved)
+            if (UrlPolicy.hostOf(resolved) != shortHost) return resolved
+            current = resolved
+        }
+        throw IllegalArgumentException(I18n.current.tooManyRedirects)
     }
 
     /** Metni okur (yerel dosya ya da uzak adres); uzakta başarısız yanıt için null döner. */
@@ -542,7 +582,30 @@ class PluginManager(
         private const val DOWNLOAD_PARALLELISM = 3
         private const val MAX_REDIRECTS = 5
         private const val CLIENT_USER_AGENT = "okhttp/5.3.2"
+        private const val CLOUDSTREAM_REPO_SCHEME = "cloudstreamrepo://"
+        private const val SHORTCODE_BASE_URL = "https://cutt.ly"
+        private val SHORTCODE_PATTERN = Regex("^[A-Za-z0-9_-]+$")
+        private val WINDOWS_DRIVE = Regex("^[A-Za-z]:[\\\\/]")
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+
+        fun normalizeRepositoryInput(input: String): String {
+            val trimmed = input.trim()
+            if (trimmed.isEmpty()) return ""
+            val stripped = if (trimmed.startsWith(CLOUDSTREAM_REPO_SCHEME, ignoreCase = true)) {
+                trimmed.substring(CLOUDSTREAM_REPO_SCHEME.length).trim()
+            } else {
+                trimmed
+            }
+            if (stripped.startsWith("http://", true) || stripped.startsWith("https://", true) || stripped.startsWith("file:", true)) {
+                return stripped
+            }
+            if (stripped.startsWith("/") || stripped.startsWith("\\") || stripped.startsWith(".") || WINDOWS_DRIVE.containsMatchIn(stripped) || File(stripped).exists()) {
+                return stripped
+            }
+            return if (isShortcode(stripped)) stripped else "https://$stripped"
+        }
+
+        fun isShortcode(value: String): Boolean = SHORTCODE_PATTERN.matches(value.trim())
         private val GITHUB_HOSTS = setOf("github.com", "raw.githubusercontent.com", "api.github.com", "objects.githubusercontent.com")
         private val SHA256_HEX = Regex("^[0-9a-fA-F]{64}$")
 

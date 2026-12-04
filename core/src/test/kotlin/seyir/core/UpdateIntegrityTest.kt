@@ -122,4 +122,17 @@ class UpdateIntegrityTest {
         // Gömülü anahtar Ed25519 olarak okunabilmeli (yanlış yapıştırma derlemede değil testte yakalanır)
         assertEquals(44, ReleaseSigning.publicKeyFromBase64(UpdateIntegrity.RELEASE_PUBLIC_KEY).encoded.size)
     }
+
+    @Test
+    fun verifiesListedHashWithoutSignature() {
+        assertEquals(UpdateVerification.Ok, UpdateIntegrity.verifyListedHash(sums, installer, installerHash, "SHA256SUMS-windows.txt"))
+        assertEquals(
+            UpdateVerification.HashMismatch(installer),
+            UpdateIntegrity.verifyListedHash(sums, installer, "f".repeat(64), "SHA256SUMS-windows.txt"),
+        )
+        assertEquals(
+            UpdateVerification.MissingAsset("SHA256SUMS-windows.txt"),
+            UpdateIntegrity.verifyListedHash(null, installer, installerHash, "SHA256SUMS-windows.txt"),
+        )
+    }
 }

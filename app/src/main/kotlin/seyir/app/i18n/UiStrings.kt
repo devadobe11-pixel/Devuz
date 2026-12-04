@@ -63,6 +63,7 @@ abstract class UiStrings {
     abstract val noReleaseYet: String
     abstract fun releaseInfoFailed(code: Int): String
     abstract fun releaseAnnounced(version: String): String
+    abstract fun releaseBuilding(version: String): String
     abstract fun upToDate(version: String): String
     abstract fun updateCheckFailed(reason: String?): String
     abstract fun updateDownloadFailed(reason: String?): String
@@ -73,6 +74,7 @@ abstract class UiStrings {
 
     // ---- Eklenti yöneticisi hataları ----
     abstract fun repoUnreadable(detail: String): String
+    abstract fun shortcodeNotFound(code: String): String
     abstract val repoNotFoundNoToken: String
     abstract val repoNotFoundWithToken: String
     abstract val notARepository: String

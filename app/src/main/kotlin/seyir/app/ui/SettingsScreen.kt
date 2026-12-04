@@ -286,7 +286,10 @@ fun SettingsScreen(controller: AppController) {
                         t.checkOnStartupTitle,
                         t.checkOnStartupHint,
                         s.checkAppUpdates,
-                    ) { on -> controller.updateSettings { it.copy(checkAppUpdates = on) } }
+                    ) { on ->
+                        controller.updateSettings { it.copy(checkAppUpdates = on) }
+                        if (on) controller.updates.check { updateMessage = it }
+                    }
                     Divider()
                     ChoiceRow(
                         t.logLevelTitle,

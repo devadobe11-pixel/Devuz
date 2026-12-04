@@ -10,7 +10,7 @@ Devuz **hiçbir hazır site ya da içerik barındırmaz** — eklediğiniz Cloud
 
 ## Hızlı başlangıç (CloudStream / Devuz eklentilerini 3 adımda ekleyin)
 
-1. **İndirin:** [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases) sayfasından Windows (`Devuz-1.0.3.exe` / `Devuz-windows-x64.zip`), macOS (M1/M2/M3/M4 Apple Silicon için `Devuz-1.0.3-macos-arm64.dmg` veya eski Intel Mac için `Devuz-1.0.3-macos-x64.dmg`) veya Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) paketini indirin. Windows'ta **mpv içinde gelir**.
+1. **İndirin:** [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases) sayfasından Windows (`Devuz-1.0.4.exe` / `Devuz-windows-x64.zip`), macOS (M1/M2/M3/M4 Apple Silicon için `Devuz-1.0.4-macos-arm64.dmg` veya eski Intel Mac için `Devuz-1.0.4-macos-x64.dmg`) veya Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) paketini indirin. Windows'ta **mpv içinde gelir**.
 2. **Depo yapıştırın:** İlk açılışta (ya da **Eklentiler → Depolar** ekranında) şunlardan birini yapıştırın:
    - **CloudStream / Devuz GitHub depo adresi** (`https://github.com/<kullanıcı>/<depo>`)
    - **Doğrudan `repo.json` veya `plugins.json` adresi**

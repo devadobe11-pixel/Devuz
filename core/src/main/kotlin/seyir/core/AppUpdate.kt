@@ -88,6 +88,24 @@ object AppUpdate {
         if (!windows) null
         else release.assets.entries.firstOrNull { it.key.endsWith(".msi", ignoreCase = true) }
             ?: release.assets.entries.firstOrNull { it.key.endsWith(".exe", ignoreCase = true) }
+
+    /** True once CI has attached at least one downloadable build package matching [osName]. */
+    fun hasPlatformAsset(release: AppRelease, osName: String = System.getProperty("os.name").orEmpty()): Boolean {
+        val keys = release.assets.keys
+        return when {
+            osName.contains("win", ignoreCase = true) -> installerFor(release, windows = true) != null
+            osName.contains("mac", ignoreCase = true) -> keys.any { it.endsWith(".dmg", ignoreCase = true) }
+            else -> keys.any { key -> LINUX_ASSET_EXTENSIONS.any { key.endsWith(it, ignoreCase = true) } }
+        }
+    }
+
+    /** Checksum list asset attached alongside Windows installers. */
+    fun checksumAssetFor(release: AppRelease): Map.Entry<String, String>? =
+        release.assets.entries.firstOrNull { it.key == WINDOWS_SUMS_ASSET }
+            ?: release.assets.entries.firstOrNull { it.key == UpdateIntegrity.SUMS_ASSET }
+
+    private const val WINDOWS_SUMS_ASSET = "SHA256SUMS-windows.txt"
+    private val LINUX_ASSET_EXTENSIONS = listOf(".deb", ".rpm", ".AppImage", ".tar.gz")
 }
 
 /** Güncelleme doğrulamasının sonucu; [Ok] dışındakilerde kurulum yapılmaz (kapalı kapı). */
@@ -156,6 +174,17 @@ object UpdateIntegrity {
         if (sums == null) return UpdateVerification.MissingAsset(SUMS_ASSET)
         if (signature == null) return UpdateVerification.MissingAsset(SIGNATURE_ASSET)
         if (!ReleaseSigning.verify(sums, signature.decodeToString(), publicKey)) return UpdateVerification.BadSignature
+        return verifyListedHash(sums, installerName, installerSha256, SUMS_ASSET)
+    }
+
+    /** Verifies [installerSha256] against a SHA-256 sums file (without signature check). */
+    fun verifyListedHash(
+        sums: ByteArray?,
+        installerName: String,
+        installerSha256: String,
+        sumsAssetName: String = SUMS_ASSET,
+    ): UpdateVerification {
+        if (sums == null) return UpdateVerification.MissingAsset(sumsAssetName)
         val expected = parseSums(sums.decodeToString())?.get(installerName) ?: return UpdateVerification.NotListed(installerName)
         // Sabit zamanlı karşılaştırma gerekmez (özet gizli değil), ama büyük/küçük harf farkı yok sayılır
         return if (expected.equals(installerSha256.trim(), ignoreCase = true)) UpdateVerification.Ok

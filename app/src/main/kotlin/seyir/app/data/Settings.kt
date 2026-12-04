@@ -53,8 +53,10 @@ data class AppSettings(
     val autoUpdatePlugins: Boolean = true,
     /** Açılışta depolara sonradan eklenen eklentiler de kurulur (kullanıcının kaldırdıkları hariç). */
     val autoInstallNewPlugins: Boolean = true,
-    /** Açılışta uygulamanın yeni sürümü olup olmadığına bakılır (yerel derlemede varsayılan kapalı). */
-    val checkAppUpdates: Boolean = false,
+    /** Açılışta ve arka planda uygulamanın yeni sürümü olup olmadığına bakılır. */
+    val checkAppUpdates: Boolean = true,
+    /** 1.0.4 öncesi ayarlardan bir kez varsayılan açık duruma geçirilip geçirilmediği. */
+    val appUpdatesDefaulted: Boolean = false,
     /** İsteğe bağlı TMDB anahtarı (v3 API anahtarı ya da v4 okuma erişim belirteci); boşsa TMDB kullanılmaz. */
     val tmdbApiKey: String = "",
     val homeProvider: String? = null,
@@ -96,7 +98,8 @@ class SettingsStore(
         private set
 
     private fun load(): AppSettings {
-        val stored = JsonStore.read(file) { AppSettings() }
+        val existed = file.exists()
+        val stored = JsonStore.read(file) { AppSettings(appUpdatesDefaulted = true) }
         val token = when {
             stored.githubTokenProtected.isNotBlank() && cipher != null -> {
                 val plain = cipher.unprotect(stored.githubTokenProtected)
@@ -105,9 +108,15 @@ class SettingsStore(
             }
             else -> stored.githubToken
         }
-        val settings = stored.copy(githubToken = token, githubTokenProtected = "")
-        // Eski düz metin değeri (ya da korunamamışı) açılışta şifreli biçime taşı
-        if (cipher != null && stored.githubToken.isNotBlank() && stored.githubTokenProtected.isBlank()) persist(settings)
+        val needsUpdateMigration = existed && !stored.appUpdatesDefaulted
+        val settings = stored.copy(
+            githubToken = token,
+            githubTokenProtected = "",
+            checkAppUpdates = if (needsUpdateMigration) true else stored.checkAppUpdates,
+            appUpdatesDefaulted = true,
+        )
+        val shouldEncryptToken = cipher != null && stored.githubToken.isNotBlank() && stored.githubTokenProtected.isBlank()
+        if (shouldEncryptToken || needsUpdateMigration) persist(settings)
         return settings
     }
 

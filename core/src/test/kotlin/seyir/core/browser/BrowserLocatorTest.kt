@@ -39,4 +39,14 @@ class BrowserLocatorTest {
         // /usr/bin PATH'te zaten var, yinelenmemeli
         assertEquals(1, list.count { it == File("/usr/bin", "chromium") })
     }
+
+    @Test
+    fun macCandidatesIncludeAppBundlesAndHomebrew() {
+        val list = BrowserLocator.candidates(isWindows = false, env = mapOf("HOME" to "/Users/test"), pathSeparator = ":", isMac = true)
+            .map { it.path.replace('\\', '/') }
+        assertTrue(list.contains("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"))
+        assertTrue(list.contains("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"))
+        assertTrue(list.contains("/Users/test/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"))
+        assertTrue(list.contains("/opt/homebrew/bin/chromium"))
+    }
 }

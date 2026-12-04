@@ -369,7 +369,7 @@ private fun desktopOpen(target: String, action: Desktop.Action, invoke: (Desktop
         check(Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(action))
         invoke(Desktop.getDesktop())
     }.isSuccess
-    if (!opened) runCatching { ProcessBuilder("xdg-open", target).start() }
+    if (!opened) runCatching { ProcessBuilder(if (seyir.core.AppDirs.isMac) "open" else "xdg-open", target).start() }
 }
 
 private fun openUrl(url: String) = desktopOpen(url, Desktop.Action.BROWSE) { it.browse(URI(url)) }

@@ -19,4 +19,11 @@ class StringsSmokeTest {
         assertTrue(TurkishStrings.playerExitedWithCode(-1073741515, "").contains("eksik Windows DLL"))
         assertTrue(EnglishStrings.playerExitedWithCode(2, "bad stream").contains("exited with code 2: bad stream"))
     }
+
+    @Test
+    fun mpvMissingErrorIncludesBrewOnMac() {
+        assertTrue(EnglishStrings.mpvMissingError(linux = false, mac = true).contains("brew install mpv"))
+        assertTrue(TurkishStrings.mpvMissingError(linux = false, mac = true).contains("brew install mpv"))
+        assertTrue(EnglishStrings.mpvMissingError(linux = true, mac = false).contains("sudo apt install mpv"))
+    }
 }

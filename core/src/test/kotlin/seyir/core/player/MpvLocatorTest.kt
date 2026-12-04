@@ -109,4 +109,12 @@ class MpvLocatorTest {
         val entries = pb.environment()[pathKey]!!.split(File.pathSeparatorChar)
         assertEquals(1, entries.count { it.equals(runtimeBin.absolutePath, ignoreCase = true) })
     }
+
+    @Test
+    fun `macCandidates include homebrew and app bundle paths`() {
+        val list = MpvLocator.macCandidates("/Users/test").map { it.path.replace('\\', '/') }
+        assertEquals("/opt/homebrew/bin/mpv", list.first())
+        assertEquals(true, list.contains("/Applications/mpv.app/Contents/MacOS/mpv"))
+        assertEquals(true, list.contains("/Users/test/Applications/mpv.app/Contents/MacOS/mpv"))
+    }
 }

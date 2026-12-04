@@ -51,7 +51,7 @@ abstract class UiStrings {
     abstract val mpvNotFound: String
     abstract val browserNotFound: String
     abstract fun unsupportedLinkType(type: String): String
-    abstract fun mpvMissingError(linux: Boolean): String
+    abstract fun mpvMissingError(linux: Boolean, mac: Boolean = false): String
     abstract fun playbackFailed(reason: String): String
     abstract fun tvDeviceName(host: String): String
     abstract fun castFailed(reason: String): String

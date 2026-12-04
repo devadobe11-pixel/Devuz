@@ -46,7 +46,11 @@ object TurkishStrings : UiStrings() {
     override val mpvNotFound = "mpv bulunamadı."
     override val browserNotFound = "Tarayıcı bulunamadı."
     override fun unsupportedLinkType(type: String) = "Bu bağlantı türü desteklenmiyor: $type"
-    override fun mpvMissingError(linux: Boolean) = "mpv bulunamadı. Ayarlar → Oynatıcı bölümünden mpv yolunu girin${if (linux) " ya da `sudo apt install mpv` ile kurun." else "."}"
+    override fun mpvMissingError(linux: Boolean, mac: Boolean) = when {
+        mac -> "mpv bulunamadı. Ayarlar → Oynatıcı bölümünden mpv yolunu girin ya da `brew install mpv` ile kurun."
+        linux -> "mpv bulunamadı. Ayarlar → Oynatıcı bölümünden mpv yolunu girin ya da `sudo apt install mpv` ile kurun."
+        else -> "mpv bulunamadı. Ayarlar → Oynatıcı bölümünden mpv yolunu girin."
+    }
     override fun playbackFailed(reason: String) = "Oynatılamadı: $reason"
     override fun tvDeviceName(host: String) = "Televizyon ($host)"
     override fun castFailed(reason: String) = "Televizyonda oynatılamadı: $reason"

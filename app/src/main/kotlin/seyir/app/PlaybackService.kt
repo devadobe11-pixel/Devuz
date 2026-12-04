@@ -382,7 +382,10 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
         val context = attempt.context
         val link = attempt.chain[attempt.index]
         val mpv = player ?: run {
-            lastError = t.mpvMissingError(System.getProperty("os.name").startsWith("Linux"))
+            lastError = t.mpvMissingError(
+                linux = !seyir.core.AppDirs.isWindows && !seyir.core.AppDirs.isMac,
+                mac = seyir.core.AppDirs.isMac,
+            )
             closeEmbedded()
             return
         }

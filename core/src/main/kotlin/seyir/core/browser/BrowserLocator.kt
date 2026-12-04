@@ -22,12 +22,16 @@ object BrowserLocator {
             if (file.isFile) return file
             SeyirLog.w(TAG, "Ayarlanan tarayıcı yolu bulunamadı, otomatik aranacak: $explicit")
         }
-        return candidates(AppDirs.isWindows, System.getenv(), File.pathSeparator).firstOrNull { it.isFile }
+        return candidates(AppDirs.isWindows, System.getenv(), File.pathSeparator, AppDirs.isMac).firstOrNull { it.isFile }
     }
 
     /** Aday dosyaları öncelik sırasıyla üretir (varlığını denetlemez). Testlerde doğrudan kullanılır. */
-    internal fun candidates(isWindows: Boolean, env: Map<String, String?>, pathSeparator: String): List<File> =
-        if (isWindows) windowsCandidates(env) else linuxCandidates(env, pathSeparator)
+    internal fun candidates(isWindows: Boolean, env: Map<String, String?>, pathSeparator: String, isMac: Boolean = false): List<File> =
+        when {
+            isWindows -> windowsCandidates(env)
+            isMac -> macCandidates(env, pathSeparator)
+            else -> linuxCandidates(env, pathSeparator)
+        }
 
     private fun windowsCandidates(env: Map<String, String?>): List<File> {
         val programFiles = env["ProgramFiles"] ?: "C:\\Program Files"
@@ -69,5 +73,24 @@ object BrowserLocator {
         dirs += "/usr/bin"
         dirs += "/snap/bin"
         return names.flatMap { name -> dirs.map { File(it, name) } }
+    }
+
+    private fun macCandidates(env: Map<String, String?>, pathSeparator: String): List<File> {
+        val bundles = listOf(
+            "Google Chrome.app/Contents/MacOS/Google Chrome",
+            "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+            "Brave Browser.app/Contents/MacOS/Brave Browser",
+            "Chromium.app/Contents/MacOS/Chromium",
+        )
+        val homeApps = env["HOME"]?.takeIf { it.isNotBlank() }?.let { "$it/Applications" }
+        val appRoots = listOfNotNull("/Applications", homeApps)
+        val appBins = appRoots.flatMap { root -> bundles.map { File(root, it) } }
+        val cliDirs = LinkedHashSet<String>()
+        env["PATH"]?.split(pathSeparator)?.filter { it.isNotBlank() }?.let { cliDirs += it }
+        cliDirs += "/opt/homebrew/bin"
+        cliDirs += "/usr/local/bin"
+        val cliBins = listOf("google-chrome", "chromium", "microsoft-edge", "brave-browser")
+            .flatMap { name -> cliDirs.map { File(it, name) } }
+        return appBins + cliBins
     }
 }

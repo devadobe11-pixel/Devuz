@@ -46,7 +46,11 @@ object EnglishStrings : UiStrings() {
     override val mpvNotFound = "mpv not found."
     override val browserNotFound = "Browser not found."
     override fun unsupportedLinkType(type: String) = "This link type is not supported: $type"
-    override fun mpvMissingError(linux: Boolean) = "mpv not found. Enter the mpv path under Settings → Player${if (linux) " or install it with `sudo apt install mpv`." else "."}"
+    override fun mpvMissingError(linux: Boolean, mac: Boolean) = when {
+        mac -> "mpv not found. Enter the mpv path under Settings → Player or install it with `brew install mpv`."
+        linux -> "mpv not found. Enter the mpv path under Settings → Player or install it with `sudo apt install mpv`."
+        else -> "mpv not found. Enter the mpv path under Settings → Player."
+    }
     override fun playbackFailed(reason: String) = "Playback failed: $reason"
     override fun tvDeviceName(host: String) = "TV ($host)"
     override fun castFailed(reason: String) = "Couldn't play on the TV: $reason"

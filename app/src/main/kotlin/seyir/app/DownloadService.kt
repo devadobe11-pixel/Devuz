@@ -234,7 +234,10 @@ class DownloadService(private val controller: AppController) {
         val bundled = System.getProperty("compose.application.resources.dir")?.let { File(it, "ffmpeg/$exe") }
         if (bundled?.canExecute() == true) return bundled.absolutePath
         File(AppDirs.data, "ffmpeg/$exe").takeIf { it.canExecute() }?.let { return it.absolutePath }
-        return System.getenv("PATH").orEmpty().split(File.pathSeparator)
+        val pathDirs = System.getenv("PATH").orEmpty().split(File.pathSeparator)
+        val extra = if (AppDirs.isMac) listOf("/opt/homebrew/bin", "/usr/local/bin") else emptyList()
+        return (pathDirs + extra).asSequence()
+            .filter { it.isNotBlank() }
             .map { File(it, exe) }
             .firstOrNull { it.canExecute() }?.absolutePath
     }

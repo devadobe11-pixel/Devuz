@@ -50,7 +50,7 @@ compose.desktop {
         jvmArgs += listOf("-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Xmx2g")
 
         nativeDistributions {
-            targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
+            targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage, TargetFormat.Dmg)
             packageName = "Devuz"
             packageVersion = appVersion
             // MSI (WiX) yalnız 1252 kod sayfasını kabul ediyor; açıklamada ş, ı, ğ gibi harfler kullanılamaz
@@ -91,6 +91,13 @@ compose.desktop {
                 shortcut = true
                 debMaintainer = "seyir@localhost"
                 iconFile.set(layout.projectDirectory.file("icons/devuz.png"))
+            }
+            macOS {
+                bundleID = "com.devuz.app"
+                packageName = "Devuz"
+                appCategory = "public.app-category.entertainment"
+                val icns = layout.buildDirectory.file("icons/devuz.icns").get().asFile
+                if (icns.isFile) iconFile.set(icns)
             }
         }
     }

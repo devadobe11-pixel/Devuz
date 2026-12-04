@@ -40,6 +40,7 @@ object MpvLocator {
         pathEnv: String? = System.getenv("PATH"),
         homeDir: String = System.getProperty("user.home"),
         windows: Boolean = AppDirs.isWindows,
+        mac: Boolean = AppDirs.isMac,
         flatpakInstalled: () -> Boolean = ::isFlatpakMpvInstalled,
     ): MpvCommand? {
         val exeName = if (windows) "mpv.exe" else "mpv"
@@ -62,10 +63,14 @@ object MpvLocator {
         searchPath(exeName, pathEnv, windows)?.let { return it.toCommand() }
 
         // 5) Yaygın konumlar
-        val common = if (windows) windowsCandidates(homeDir) else linuxCandidates()
+        val common = when {
+            windows -> windowsCandidates(homeDir)
+            mac -> macCandidates(homeDir)
+            else -> linuxCandidates()
+        }
         common.firstNotNullOfOrNull { usable(it, windows) }?.let { return it.toCommand() }
 
-        if (!windows && flatpakInstalled()) {
+        if (!windows && !mac && flatpakInstalled()) {
             // Flatpak kum havuzu, $XDG_RUNTIME_DIR/app/<kimlik> klasörünü aynı yolda paylaşır.
             val runtime = System.getenv("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() }
             val ipcDir = runtime?.let { File(File(it, "app"), FLATPAK_APP_ID) }
@@ -113,6 +118,14 @@ object MpvLocator {
     }
 
     private fun linuxCandidates(): List<File> = listOf(File("/usr/bin/mpv"), File("/usr/local/bin/mpv"))
+
+    internal fun macCandidates(home: String): List<File> = listOf(
+        File("/opt/homebrew/bin/mpv"),
+        File("/usr/local/bin/mpv"),
+        File("/opt/local/bin/mpv"),
+        File("/Applications/mpv.app/Contents/MacOS/mpv"),
+        File(home, "Applications/mpv.app/Contents/MacOS/mpv"),
+    )
 
     private fun usable(file: File, windows: Boolean): File? =
         file.takeIf { it.isFile && (windows || it.canExecute()) }

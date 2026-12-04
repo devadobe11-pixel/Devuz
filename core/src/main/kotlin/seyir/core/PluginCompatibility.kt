@@ -84,10 +84,12 @@ object PluginCompatibility {
             } else {
                 collectJarReferences(zip, own, referenced)
             }
-            requiresResources = zip.getEntry("manifest.json")?.let { entry ->
+            val manifestFlag = zip.getEntry("manifest.json")?.let { entry ->
                 runCatching { zip.getInputStream(entry).use { mapper.readValue<BasePlugin.Manifest>(it).requiresResources == true } }
                     .getOrDefault(false)
             } ?: false
+            // Some CS3 toolchains emit requiresResources=true with only an empty resources.arsc and no res/ layouts
+            requiresResources = manifestFlag && hasResFiles(zip)
         }
         val missing = referenced.asSequence()
             .filter { it !in own }
@@ -99,6 +101,15 @@ object PluginCompatibility {
             .toList()
         return CompatibilityReport(missing, requiresResources)
     }
+
+    /** True only when manifest sets `requiresResources=true` and the archive ships non-empty `res/` entries. */
+    fun requiresUiResources(archive: File, manifestFlag: Boolean?): Boolean {
+        if (manifestFlag != true) return false
+        return runCatching { ZipFile(archive).use(::hasResFiles) }.getOrDefault(false)
+    }
+
+    internal fun hasResFiles(zip: ZipFile): Boolean =
+        zip.entries().asSequence().any { !it.isDirectory && it.name.startsWith("res/") }
 
     private val DEX_ENTRY = Regex("""classes\d*\.dex""")
 

@@ -234,7 +234,9 @@ class PluginManager(
             .getOrElse { throw IllegalArgumentException(I18n.current.invalidPlugin(it.message)) }
         val name = manifest.name ?: throw IllegalArgumentException(I18n.current.manifestNoName)
         requireNotNull(manifest.pluginClassName) { I18n.current.manifestNoClass }
-        require(manifest.requiresResources != true) { I18n.current.needsAndroidResources(name) }
+        require(!PluginCompatibility.requiresUiResources(input, manifest.requiresResources)) {
+            I18n.current.needsAndroidResources(name)
+        }
         // Eski sürümün yerine geçmeden önce yenisinin gerçekten yüklenebilir bir eklenti olduğu görülür
         runCatching { loader.validate(jar) }
             .getOrElse { throw IllegalArgumentException(I18n.current.invalidPlugin(it.message)) }

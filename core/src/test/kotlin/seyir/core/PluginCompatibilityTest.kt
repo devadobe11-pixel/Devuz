@@ -92,15 +92,33 @@ class PluginCompatibilityTest {
     }
 
     @Test
-    fun requiresResourcesMakesPluginIncompatible() {
-        val jar = buildJar(
-            mapOf("demo/Plain" to "package demo; public class Plain {}"),
-            manifest = """{"name":"Demo","pluginClassName":"demo.Plain","requiresResources":true}""",
+    fun requiresResourcesWithActualResFilesMakesPluginIncompatible() {
+        val jar = jarOf(
+            mapOf(
+                "demo/Plain.class" to classWithConstants("demo/Plain"),
+                "manifest.json" to """{"name":"Demo","pluginClassName":"demo.Plain","requiresResources":true}""".toByteArray(),
+                "res/layout/dialog.xml" to "<FrameLayout/>".toByteArray(),
+            ),
         )
         val report = PluginCompatibility.check(jar)
         assertTrue(report.missingClasses.isEmpty())
         assertTrue(report.requiresResources)
         assertFalse(report.compatible)
+    }
+
+    @Test
+    fun requiresResourcesWithOnlyEmptyArscStaysCompatible() {
+        val jar = jarOf(
+            mapOf(
+                "demo/Plain.class" to classWithConstants("demo/Plain"),
+                "manifest.json" to """{"name":"Demo","pluginClassName":"demo.Plain","requiresResources":true}""".toByteArray(),
+                "resources.arsc" to byteArrayOf(0),
+            ),
+        )
+        val report = PluginCompatibility.check(jar)
+        assertTrue(report.missingClasses.isEmpty())
+        assertFalse(report.requiresResources)
+        assertTrue(report.compatible)
     }
 
     @Test

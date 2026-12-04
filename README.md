@@ -10,7 +10,7 @@ Devuz ships with **no built-in sites or media** — it runs CloudStream-compatib
 
 ## Quick start (Add CloudStream or Devuz plugins in 3 steps)
 
-1. **Download:** Grab the Windows (`Devuz-1.0.1.exe` / `Devuz-windows-x64.zip`), macOS (`Devuz-1.0.1-macos-arm64.dmg` Apple Silicon / `Devuz-1.0.1-macos-x64.dmg` Intel), or Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) package from [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases). **mpv is bundled** on Windows.
+1. **Download:** Grab the Windows (`Devuz-1.0.1.exe` / `Devuz-windows-x64.zip`), macOS (`Devuz-1.0.1-macos-arm64.dmg` for M1/M2/M3/M4 Apple Silicon or `Devuz-1.0.1-macos-x64.dmg` for older Intel Macs), or Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) package from [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases). **mpv is bundled** on Windows.
 2. **Paste a repository:** On first launch (or under **Plugins → Repositories**), paste any:
    - **CloudStream / Devuz GitHub repository URL** (`https://github.com/<user>/<repo>`)
    - **Direct `repo.json` or `plugins.json` URL**
@@ -58,14 +58,14 @@ Installers and portable builds are published on [GitHub Releases](https://github
 | System | Package | Notes |
 |---|---|---|
 | Windows 10/11 | `.exe` or `.zip` (portable) | Per-user install or extract `Devuz-windows-x64.zip`. **mpv is bundled.** |
-| macOS (Apple Silicon / Intel) | `Devuz-*-macos-arm64.dmg` / `Devuz-*-macos-x64.dmg` | Drag `Devuz.app` to Applications. Unsigned: run `xattr -cr /Applications/Devuz.app` if Gatekeeper blocks it, and install `mpv` via `brew install mpv`. |
+| macOS (M1–M4 Apple Silicon / Intel) | `Devuz-*-macos-arm64.dmg` (M-series) / `Devuz-*-macos-x64.dmg` (Intel) | Drag `Devuz.app` to Applications. Needs `mpv` (drag `mpv.app` from `mpv.io` to Applications, or `brew install mpv`). Unsigned: run `xattr -cr /Applications/Devuz.app` if blocked. |
 | Debian / Ubuntu | `.deb` | `sudo apt install ./devuz_*_amd64.deb` (declares `mpv` as a dependency) |
 | Fedora | `.rpm` | `sudo dnf install ./devuz-*.x86_64.rpm` (requires `mpv`, via RPM Fusion on Fedora) |
 | Other Linux | `devuz-linux-x64.tar.gz` | Extract and launch the `bin/Devuz` executable. Install `mpv` with your package manager. |
 
 Windows and macOS packages are not code-signed: on Windows, choose **More info → Run anyway** if SmartScreen prompts; on macOS, drag `Devuz.app` to `/Applications` and run `xattr -cr /Applications/Devuz.app` if Gatekeeper reports it is damaged or blocked. On this fork, upstream automatic self-updates are disabled by default so custom fixes are not overwritten.
 
-Install `mpv` via `brew install mpv` on macOS or your package manager on Linux (`sudo apt install mpv`). Downloading HLS streams needs `ffmpeg` on `PATH`. Cloudflare solving needs Edge, Chrome, Chromium or Brave.
+On macOS, either download **`mpv.app`** from [mpv.io/installation](https://mpv.io/installation/) and drag it into **Applications**, or run `brew install mpv`; on Linux, install `mpv` with your package manager (`sudo apt install mpv`). Downloading HLS streams needs `ffmpeg` on `PATH`. Cloudflare solving needs Edge, Chrome, Chromium or Brave.
 
 Data is stored in `%APPDATA%\Seyir` on Windows, `~/Library/Application Support/Seyir` on macOS, and `~/.local/share/seyir` on Linux (settings, history, cache, `seyir.log`). Downloads go to `~/Downloads/Seyir`.
 

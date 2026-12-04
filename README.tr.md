@@ -10,7 +10,7 @@ Devuz **hiçbir hazır site ya da içerik barındırmaz** — eklediğiniz Cloud
 
 ## Hızlı başlangıç (CloudStream / Devuz eklentilerini 3 adımda ekleyin)
 
-1. **İndirin:** [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases) sayfasından Windows (`Devuz-1.0.1.exe` / `Devuz-windows-x64.zip`), macOS (`Devuz-1.0.1-macos-arm64.dmg` Apple Silicon / `Devuz-1.0.1-macos-x64.dmg` Intel) veya Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) paketini indirin. Windows'ta **mpv içinde gelir**.
+1. **İndirin:** [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases) sayfasından Windows (`Devuz-1.0.1.exe` / `Devuz-windows-x64.zip`), macOS (M1/M2/M3/M4 Apple Silicon için `Devuz-1.0.1-macos-arm64.dmg` veya eski Intel Mac için `Devuz-1.0.1-macos-x64.dmg`) veya Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) paketini indirin. Windows'ta **mpv içinde gelir**.
 2. **Depo yapıştırın:** İlk açılışta (ya da **Eklentiler → Depolar** ekranında) şunlardan birini yapıştırın:
    - **CloudStream / Devuz GitHub depo adresi** (`https://github.com/<kullanıcı>/<depo>`)
    - **Doğrudan `repo.json` veya `plugins.json` adresi**
@@ -56,14 +56,14 @@ Kurulum dosyaları ve taşınabilir paketler [GitHub Releases](https://github.co
 | Sistem | Paket | Not |
 |---|---|---|
 | Windows 10/11 | `.exe` veya `.zip` (taşınabilir) | Kullanıcıya kurulur veya `Devuz-windows-x64.zip` çıkartılıp çalıştırılır. **mpv içinde gelir.** |
-| macOS (Apple Silicon / Intel) | `Devuz-*-macos-arm64.dmg` / `Devuz-*-macos-x64.dmg` | `Devuz.app`'i Uygulamalar'a sürükleyin. İmzasızdır: Gatekeeper engellerse `xattr -cr /Applications/Devuz.app` çalıştırın; `mpv` için `brew install mpv`. |
+| macOS (M1–M4 Apple Silicon / Intel) | `Devuz-*-macos-arm64.dmg` (M serisi) / `Devuz-*-macos-x64.dmg` (Intel) | `Devuz.app`'i Uygulamalar'a sürükleyin. `mpv` için `mpv.io`'dan `mpv.app`'i Uygulamalar'a sürükleyin veya `brew install mpv`; Gatekeeper engellerse `xattr -cr /Applications/Devuz.app` çalıştırın. |
 | Debian / Ubuntu | `.deb` | `sudo apt install ./devuz_*_amd64.deb` (mpv bağımlılık olarak bildirilir, apt kurar) |
 | Fedora | `.rpm` | `sudo dnf install ./devuz-*.x86_64.rpm` (mpv gerekir; Fedora'da RPM Fusion deposundan gelir) |
 | Diğer Linux | `devuz-linux-x64.tar.gz` | Açıp `bin/Devuz` çalıştırılabilir dosyasını başlatın. `mpv`'yi paket yöneticisinden kurun. |
 
 Windows ve macOS paketleri kod imzası taşımaz: Windows'ta SmartScreen uyarısı çıkarsa **Ek bilgi → Yine de çalıştır** deyin; macOS'ta `Devuz.app`'i `/Applications` içine sürükleyip Gatekeeper "hasarlı" veya engelli uyarısı verirse `xattr -cr /Applications/Devuz.app` çalıştırın. Bu çatalda otomatik üst kaynak güncellemeleri varsayılan olarak kapalıdır.
 
-macOS'ta `brew install mpv`, Linux'ta paket yöneticisiyle (`sudo apt install mpv`) `mpv` kurun. HLS akışlarını indirmek için `ffmpeg` PATH'te olmalıdır. Cloudflare çözümü için Edge, Chrome, Chromium veya Brave kurulu olmalıdır.
+macOS'ta [mpv.io/installation](https://mpv.io/installation/) adresinden **`mpv.app`** indirip **Uygulamalar**'a sürükleyin veya `brew install mpv` çalıştırın; Linux'ta paket yöneticisiyle (`sudo apt install mpv`) `mpv` kurun. HLS akışlarını indirmek için `ffmpeg` PATH'te olmalıdır. Cloudflare çözümü için Edge, Chrome, Chromium veya Brave kurulu olmalıdır.
 
 Veriler Windows'ta `%APPDATA%\Seyir`, macOS'ta `~/Library/Application Support/Seyir`, Linux'ta `~/.local/share/seyir` altında tutulur (ayarlar, geçmiş, önbellek, `seyir.log`). İndirilenler `~/Downloads/Seyir` klasörüne gider.
 

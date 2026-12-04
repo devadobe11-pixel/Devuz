@@ -7,7 +7,15 @@ import java.io.File
  * Desktop replacement for android.content.Context used by CloudStream plugins.
  */
 open class Context {
+    private val fallbackResources by lazy {
+        android.content.res.Resources(
+            android.content.res.AssetManager(this::class.java.classLoader ?: ClassLoader.getSystemClassLoader()),
+        )
+    }
+
     open fun getApplicationContext(): Context = this
+
+    open fun getResources(): android.content.res.Resources = fallbackResources
 
     open fun getPackageName(): String = "com.lagradost.cloudstream3"
 

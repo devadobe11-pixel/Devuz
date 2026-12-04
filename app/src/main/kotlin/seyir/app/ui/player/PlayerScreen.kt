@@ -710,7 +710,11 @@ private fun SeekBar(
             snapshotFlow { latestHoverBucket }
                 .conflate()
                 .collect { bucket ->
-                    if (bucket == null) return@collect
+                    if (bucket == null) {
+                        preview = null
+                        previewBucket = null
+                        return@collect
+                    }
                     val seconds = latestHoverSeconds ?: return@collect
                     source.cached(seconds)?.let {
                         preview = it
@@ -718,11 +722,8 @@ private fun SeekBar(
                         return@collect
                     }
                     source.request(seconds, latestState) { bitmap ->
-                        val cur = latestHoverBucket
-                        if (cur == null || abs(cur - bucket) <= 2L) {
-                            preview = bitmap
-                            previewBucket = bucket
-                        }
+                        preview = bitmap
+                        previewBucket = bucket
                     }
                     delay(PREVIEW_POLL_MS)
                 }
@@ -730,9 +731,12 @@ private fun SeekBar(
         if (hoverSeconds != null && hover != null) {
             val hasThumbs = thumbnails != null
             val cachedNow = thumbnails?.cached(hoverSeconds)
-            val image = cachedNow ?: preview?.takeIf {
+            val nearPreview = preview?.takeIf {
                 hasThumbs && hoverBucket != null && previewBucket != null && abs(hoverBucket - previewBucket!!) <= 2L
             }
+            val exactImage = cachedNow ?: nearPreview
+            val fallbackImage = if (hasThumbs) exactImage ?: preview else null
+            val loading = hasThumbs && exactImage == null
             val aspect = state.videoWidth?.takeIf { it > 0 }?.let { w ->
                 state.videoHeight?.takeIf { it > 0 }?.let { h -> h.toFloat() / w }
             } ?: (9f / 16f)
@@ -761,8 +765,18 @@ private fun SeekBar(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (hasThumbs) {
-                    if (image != null) {
-                        Image(image, null, Modifier.width(PREVIEW_WIDTH).height(imageHeight), contentScale = ContentScale.Crop)
+                    if (fallbackImage != null) {
+                        Box(Modifier.width(PREVIEW_WIDTH).height(imageHeight)) {
+                            Image(fallbackImage, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                            if (loading) {
+                                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
+                                CircularProgressIndicator(
+                                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(14.dp),
+                                    strokeWidth = 1.8.dp,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                )
+                            }
+                        }
                     } else {
                         Box(
                             Modifier.width(PREVIEW_WIDTH).height(imageHeight).background(Color(0xFF1A1A24)),

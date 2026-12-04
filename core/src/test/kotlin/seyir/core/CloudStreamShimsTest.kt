@@ -23,13 +23,19 @@ import kotlinx.coroutines.runBlocking
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes
 import java.io.File
+import java.io.FileNotFoundException
+import java.net.URLClassLoader
 import java.nio.file.Files
 import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import javax.tools.ToolProvider
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -141,5 +147,59 @@ class CloudStreamShimsTest {
         }
         val items = runBlocking { paginatedApi.search("Aashram", 1)?.items.orEmpty() }
         assertEquals(listOf("Hit Aashram"), items.map(SearchResponse::name))
+    }
+
+    @Test
+    fun pluginResourcesAndCs3CopyAssetsExposeBundledAssets() {
+        val cs3 = File(tempDir, "bundle.cs3")
+        ZipOutputStream(cs3.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("assets/soryn/catalog.js"))
+            zip.write("function hi(){return 1;}".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("res/layout/ignored.xml"))
+            zip.write("<LinearLayout/>".toByteArray())
+            zip.closeEntry()
+        }
+        val src = File(tempDir, "src").apply { mkdirs() }
+        val out = File(tempDir, "out").apply { mkdirs() }
+        val java = File(src, "demo/AssetPlugin.java").apply {
+            parentFile.mkdirs()
+            writeText(
+                """
+                package demo;
+                import android.content.Context;
+                import com.lagradost.cloudstream3.plugins.Plugin;
+                public class AssetPlugin extends Plugin {
+                    public String loaded;
+                    @Override public void load(Context ctx) throws Exception {
+                        byte[] bytes = getResources().getAssets().open("soryn/catalog.js").readAllBytes();
+                        loaded = new String(bytes);
+                    }
+                }
+                """.trimIndent(),
+            )
+        }
+        val code = ToolProvider.getSystemJavaCompiler()
+            .run(null, null, null, "-classpath", System.getProperty("java.class.path"), "-d", out.path, java.path)
+        assertEquals(0, code)
+
+        val jar = File(tempDir, "plugin.jar")
+        ZipOutputStream(jar.outputStream()).use { outZip ->
+            val cls = File(out, "demo/AssetPlugin.class")
+            outZip.putNextEntry(ZipEntry("demo/AssetPlugin.class"))
+            outZip.write(cls.readBytes())
+            outZip.closeEntry()
+            ZipFile(cs3).use { sourceZip -> Cs3Converter.copyAssets(sourceZip, outZip) }
+        }
+
+        URLClassLoader(arrayOf(jar.toURI().toURL()), javaClass.classLoader).use { cl ->
+            val plugin = cl.loadClass("demo.AssetPlugin").getDeclaredConstructor().newInstance() as Plugin
+            plugin.load(Context())
+            assertEquals("function hi(){return 1;}", plugin.javaClass.getField("loaded").get(plugin))
+            assertEquals(listOf("catalog.js"), plugin.getResources().getAssets().list("soryn").toList())
+            assertFailsWith<FileNotFoundException> { plugin.getResources().getAssets().open("../manifest.json") }
+        }
+        assertFalse((Context().getSystemService("activity") as ActivityManager).isLowRamDevice())
+        assertTrue(Context().getResources().getAssets().list("missing").isEmpty())
     }
 }

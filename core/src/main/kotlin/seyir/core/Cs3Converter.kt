@@ -14,7 +14,7 @@ import java.util.zip.ZipOutputStream
 /**
  * CloudStream'in Android eklentisini (`.cs3`: içinde `classes.dex` ve `manifest.json` bulunan zip)
  * Seyir'in yükleyebileceği bir jar'a çevirir: dex bayt kodu dex2jar ile JVM sınıflarına dönüştürülür,
- * manifest olduğu gibi kopyalanır. Android'e özgü kaynaklar (`resources.arsc`, `res/`) taşınmaz.
+ * manifest ve `assets/` dosyaları kopyalanır. Android'e özgü kaynaklar (`resources.arsc`, `res/`) taşınmaz.
  */
 object Cs3Converter {
     fun convert(cs3: File, target: File) {
@@ -34,19 +34,30 @@ object Cs3Converter {
                     out.putNextEntry(ZipEntry("manifest.json"))
                     zip.getInputStream(manifest).use { it.copyTo(out) }
                     out.closeEntry()
+                    val written = hashSetOf("manifest.json")
                     ZipFile(classes.toFile()).use { converted ->
                         for (entry in converted.entries()) {
-                            if (entry.isDirectory || isReplacedAndroidBundle(entry.name)) continue
+                            if (entry.isDirectory || isReplacedAndroidBundle(entry.name) || !written.add(entry.name)) continue
                             out.putNextEntry(ZipEntry(entry.name))
                             val bytes = converted.getInputStream(entry).use { it.readBytes() }
                             out.write(if (entry.name.endsWith(".class")) fixDex2jarLookalikes(bytes) else bytes)
                             out.closeEntry()
                         }
                     }
+                    copyAssets(zip, out, written)
                 }
             } finally {
                 Files.deleteIfExists(classes)
             }
+        }
+    }
+
+    internal fun copyAssets(source: ZipFile, out: ZipOutputStream, written: MutableSet<String> = hashSetOf()) {
+        for (entry in source.entries()) {
+            if (entry.isDirectory || !entry.name.startsWith("assets/") || !written.add(entry.name)) continue
+            out.putNextEntry(ZipEntry(entry.name))
+            source.getInputStream(entry).use { it.copyTo(out) }
+            out.closeEntry()
         }
     }
 

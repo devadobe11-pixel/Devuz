@@ -7,6 +7,8 @@ open class ActivityManager {
         @JvmField var lowMemory: Boolean = false
     }
 
+    open fun isLowRamDevice(): Boolean = false
+
     open fun getMemoryInfo(outInfo: MemoryInfo) {
         outInfo.availMem = Runtime.getRuntime().freeMemory()
         outInfo.totalMem = Runtime.getRuntime().maxMemory().coerceAtLeast(2L * 1024 * 1024 * 1024)

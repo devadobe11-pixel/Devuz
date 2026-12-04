@@ -1,0 +1,100 @@
+name: Windows Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing release tag to attach Windows packages to (empty = artifact only)"
+        required: false
+        default: ""
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Determine ref and release tag
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "release") {
+            "tag=${{ github.event.release.tag_name }}" >> $env:GITHUB_OUTPUT
+            "ref=${{ github.event.release.tag_name }}" >> $env:GITHUB_OUTPUT
+          } else {
+            "tag=${{ inputs.release_tag }}" >> $env:GITHUB_OUTPUT
+            "ref=${{ github.ref }}" >> $env:GITHUB_OUTPUT
+          }
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.ref }}
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Fetch mpv and vulkan-1.dll
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts/fetch-mpv.ps1
+          Get-ChildItem app/resources/windows/mpv | Select-Object Name, Length
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run tests and package Windows EXE and portable ZIP
+        shell: pwsh
+        run: |
+          .\gradlew.bat --no-daemon --console=plain :core:test :app:test :app:packageExe :app:createDistributable
+
+      - name: Collect Windows EXE, portable ZIP, and SHA-256 sums
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/windows | Out-Null
+          Copy-Item app/build/compose/binaries/main/exe/*.exe dist/windows/
+          $appDir = Get-ChildItem app/build/compose/binaries/main/app -Directory | Select-Object -First 1
+          Compress-Archive -Path $appDir.FullName -DestinationPath dist/windows/Devuz-windows-x64.zip -Force
+          $sums = Get-ChildItem dist/windows -File | Sort-Object Name | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$h  $($_.Name)"
+          }
+          [IO.File]::WriteAllText((Join-Path (Resolve-Path dist/windows).Path 'SHA256SUMS-windows.txt'), ($sums -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
+          Get-Content dist/windows/SHA256SUMS-windows.txt
+
+      - name: Smoke-test built Windows Devuz.exe
+        shell: pwsh
+        run: |
+          $exe = Join-Path (Get-ChildItem app/build/compose/binaries/main/app -Directory | Select-Object -First 1).FullName 'Devuz.exe'
+          New-Item -ItemType Directory -Force $env:TEMP\devuz-smoke | Out-Null
+          $env:SEYIR_DATA = "$env:TEMP\devuz-smoke"
+          $env:SEYIR_SCRIPT = "wait:1|screen:plugins|screen:settings|wininfo|exit"
+          $proc = Start-Process -FilePath $exe -PassThru
+          if (-not $proc.WaitForExit(90000)) {
+            $proc.Kill()
+            throw "Devuz.exe timed out"
+          }
+          if ($proc.ExitCode -ne 0) { throw "Devuz.exe exited with code $($proc.ExitCode)" }
+          Get-Content "$env:TEMP\devuz-smoke\seyir.log"
+          if (-not (Select-String -Path "$env:TEMP\devuz-smoke\seyir.log" -Pattern '\[script\] wininfo tamam' -Quiet)) {
+            throw "Missing wininfo tamam in smoke log"
+          }
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: devuz-windows-x64
+          path: dist/windows/*
+
+      - name: Attach Windows packages to GitHub Release
+        if: steps.meta.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release upload -R "${{ github.repository }}" "${{ steps.meta.outputs.tag }}" dist/windows/* --clobber

@@ -24,12 +24,21 @@ class ThumbnailSource(private val command: MpvCommand, private val url: String) 
     @Volatile
     private var closed = false
 
+    @Volatile
+    private var stepSeconds: Double = MIN_BUCKET_S
+
+    /** Bucket size scaled to duration so full episodes fit cleanly in memory and nearby hovers hit cache. */
+    fun bucketOf(seconds: Double): Long = (seconds / stepSeconds).toLong().coerceAtLeast(0L)
+
     /** Önbellekteki kare; yoksa null (istek için [request]). */
-    fun cached(seconds: Double): ImageBitmap? = synchronized(cache) { cache[bucket(seconds)] }
+    fun cached(seconds: Double): ImageBitmap? = synchronized(cache) { cache[bucketOf(seconds)] }
 
     /** [seconds] konumunun karesini üretir; hazır olunca [onReady] üretim iş parçacığından çağrılır. */
     fun request(seconds: Double, state: PlayerState, onReady: (ImageBitmap) -> Unit) {
         if (closed) return
+        synchronized(cache) {
+            if (cache.isEmpty() && state.duration != null) stepSeconds = bucketStepFor(state.duration)
+        }
         cached(seconds)?.let { return onReady(it) }
         val gen = synchronized(this) {
             // Kapanışla yarışan istek yeni (hiç kapanmayacak) bir süreç açmasın
@@ -41,8 +50,9 @@ class ThumbnailSource(private val command: MpvCommand, private val url: String) 
                 ThumbnailGenerator(command, url, width, height, state.qualities.lastOrNull()?.editionId).also { generator = it }
             }
         }
-        val key = bucket(seconds)
-        gen.request(key * BUCKET_S) { frame ->
+        val step = stepSeconds
+        val key = bucketOf(seconds)
+        gen.request(key * step) { frame ->
             if (frame == null || closed) return@request
             val bitmap = Image.makeRaster(
                 ImageInfo(frame.width, frame.height, ColorType.BGRA_8888, ColorAlphaType.OPAQUE),
@@ -59,8 +69,6 @@ class ThumbnailSource(private val command: MpvCommand, private val url: String) 
         if (generator == null && state.loaded && state.duration != null) request(state.position ?: 0.0, state) {}
     }
 
-    private fun bucket(seconds: Double): Long = (seconds / BUCKET_S).toLong()
-
     override fun close() {
         synchronized(this) {
             closed = true
@@ -69,8 +77,15 @@ class ThumbnailSource(private val command: MpvCommand, private val url: String) 
         synchronized(cache) { cache.clear() }
     }
 
-    private companion object {
-        const val BUCKET_S = 2.0
-        const val CACHE_SIZE = 240
+    companion object {
+        private const val MIN_BUCKET_S = 2.0
+        private const val CACHE_SIZE = 240
+
+        internal fun bucketStepFor(duration: Double?): Double = when {
+            duration == null || duration <= 300.0 -> 2.0
+            duration <= 1800.0 -> 6.0
+            duration <= 5400.0 -> 12.0
+            else -> 20.0
+        }
     }
 }

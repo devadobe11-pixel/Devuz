@@ -52,6 +52,22 @@ class PluginManagerTest {
     fun `repositoryUrls ote adresleri oldugu gibi birakir`() {
         assertEquals(listOf("https://example.com/plugins.json"), PluginManager.repositoryUrls("https://example.com/plugins.json/"))
         assertEquals(listOf("C:\\depo\\plugins.json"), PluginManager.repositoryUrls("C:\\depo\\plugins.json"))
+        val rawCodefloe = "https://codefloe.com/eclipsia/cloudstream/raw/branch/main/repo.json"
+        assertEquals(listOf(rawCodefloe), PluginManager.repositoryUrls(rawCodefloe))
+    }
+
+    @Test
+    fun `repositoryUrls codefloe ve codeberg adreslerini ham adreslere cevirir`() {
+        val raw = "https://codefloe.com/eclipsia/cloudstream/raw/branch"
+        assertEquals(
+            listOf("$raw/builds/repo.json", "$raw/main/repo.json", "$raw/master/repo.json", "$raw/builds/plugins.json"),
+            PluginManager.repositoryUrls("https://codefloe.com/eclipsia/cloudstream"),
+        )
+        val cb = "https://codeberg.org/sahip/depo/raw/branch"
+        assertEquals(
+            listOf("$cb/builds/repo.json", "$cb/main/repo.json", "$cb/master/repo.json", "$cb/builds/plugins.json"),
+            PluginManager.repositoryUrls("http://codeberg.org/sahip/depo/"),
+        )
     }
 
     @Test

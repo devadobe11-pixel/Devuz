@@ -80,6 +80,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -121,6 +122,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import seyir.app.AppController
 import seyir.app.FullscreenController
 import seyir.app.i18n.LocalStrings
@@ -319,6 +321,13 @@ private fun PlayerControlsLayer(
     LaunchedEffect(controls, visible, layerHeight) {
         if (controls == null || layerHeight <= 0) return@LaunchedEffect
         controls.setSubtitleMargin(if (visible) (barPx / layerHeight * 720).roundToInt() else DEFAULT_SUBTITLE_MARGIN)
+    }
+    LaunchedEffect(player.thumbnails, state.loaded, state.duration) {
+        val source = player.thumbnails ?: return@LaunchedEffect
+        if (state.loaded && state.duration != null) {
+            delay(WARMUP_AFTER_LOAD_MS)
+            source.warmUp(state)
+        }
     }
 
     Box(
@@ -691,33 +700,44 @@ private fun SeekBar(
         }
         val hover = hoverX
         val hoverSeconds = if (active && hover != null) fractionAt(hover) * total else null
-        val hoverBucket = hoverSeconds?.let { (it / 2).toLong() }
+        val hoverBucket = hoverSeconds?.let { sec -> thumbnails?.bucketOf(sec) ?: (sec / 2).toLong() }
+        val latestHoverSeconds by rememberUpdatedState(hoverSeconds)
         val latestHoverBucket by rememberUpdatedState(hoverBucket)
-        LaunchedEffect(thumbnails, hoverBucket) {
-            val bucket = hoverBucket ?: return@LaunchedEffect
-            val seconds = hoverSeconds
+        val latestState by rememberUpdatedState(state)
+        LaunchedEffect(thumbnails) {
             val source = thumbnails ?: return@LaunchedEffect
-            source.cached(seconds)?.let {
-                preview = it
-                previewBucket = bucket
-                return@LaunchedEffect
-            }
-            delay(PREVIEW_DEBOUNCE_MS)
-            source.request(seconds, state) { bitmap ->
-                // Guard against late/stale frames arriving after cursor moved elsewhere
-                if (latestHoverBucket == bucket) {
-                    preview = bitmap
-                    previewBucket = bucket
+            // Conflate + pace instead of cancelling so previews keep updating continuously while scrubbing
+            snapshotFlow { latestHoverBucket }
+                .conflate()
+                .collect { bucket ->
+                    if (bucket == null) return@collect
+                    val seconds = latestHoverSeconds ?: return@collect
+                    source.cached(seconds)?.let {
+                        preview = it
+                        previewBucket = bucket
+                        return@collect
+                    }
+                    source.request(seconds, latestState) { bitmap ->
+                        val cur = latestHoverBucket
+                        if (cur == null || abs(cur - bucket) <= 2L) {
+                            preview = bitmap
+                            previewBucket = bucket
+                        }
+                    }
+                    delay(PREVIEW_POLL_MS)
                 }
-            }
         }
         if (hoverSeconds != null && hover != null) {
+            val hasThumbs = thumbnails != null
             val cachedNow = thumbnails?.cached(hoverSeconds)
             val image = cachedNow ?: preview?.takeIf {
-                thumbnails != null && hoverBucket != null && previewBucket != null && abs(hoverBucket - previewBucket!!) <= 1L
+                hasThumbs && hoverBucket != null && previewBucket != null && abs(hoverBucket - previewBucket!!) <= 2L
             }
-            val boxWidth = if (image != null) PREVIEW_WIDTH else 68.dp
-            val imageHeight = image?.let { PREVIEW_WIDTH * (it.height.toFloat() / it.width) } ?: 0.dp
+            val aspect = state.videoWidth?.takeIf { it > 0 }?.let { w ->
+                state.videoHeight?.takeIf { it > 0 }?.let { h -> h.toFloat() / w }
+            } ?: (9f / 16f)
+            val boxWidth = if (hasThumbs) PREVIEW_WIDTH else 68.dp
+            val imageHeight = PREVIEW_WIDTH * aspect
             val gapPx = with(density) { 10.dp.roundToPx() }
             val popupShape = RoundedCornerShape(8.dp)
             Column(
@@ -740,8 +760,17 @@ private fun SeekBar(
                     .border(1.dp, Color.White.copy(alpha = 0.22f), popupShape),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (image != null) {
-                    Image(image, null, Modifier.width(PREVIEW_WIDTH).height(imageHeight), contentScale = ContentScale.Crop)
+                if (hasThumbs) {
+                    if (image != null) {
+                        Image(image, null, Modifier.width(PREVIEW_WIDTH).height(imageHeight), contentScale = ContentScale.Crop)
+                    } else {
+                        Box(
+                            Modifier.width(PREVIEW_WIDTH).height(imageHeight).background(Color(0xFF1A1A24)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White.copy(alpha = 0.5f))
+                        }
+                    }
                 }
                 Text(
                     formatTime(hoverSeconds),
@@ -1230,9 +1259,10 @@ private val SPEEDS = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
 private val TOP_SCRIM_HEIGHT = 200.dp
 private val BOTTOM_SCRIM_HEIGHT = 280.dp
 
-/** İleri sarma önizlemesinin genişliği ve imleç durunca kare istemeden önceki bekleme. */
+/** İleri sarma önizlemesinin genişliği ve sürekli sürükleme sırasındaki istek aralığı. */
 private val PREVIEW_WIDTH = 192.dp
-private const val PREVIEW_DEBOUNCE_MS = 90L
+private const val PREVIEW_POLL_MS = 60L
+private const val WARMUP_AFTER_LOAD_MS = 1_000L
 
 /** Denetimler açıkken altyazının alt kenardan uzaklığı (alt şeridin yüksekliği kadar). */
 private val SUBTITLE_CLEARANCE = 118.dp

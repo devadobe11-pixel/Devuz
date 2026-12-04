@@ -102,7 +102,7 @@ class ThumbnailGenerator(
             if (frameFile.isFile && frameFile.length() == frameBytes.toLong()) {
                 val modified = runCatching { Files.getLastModifiedTime(frameFile.toPath()).toInstant() }.getOrNull()
                 if (modified != beforeTime || lastFrameBytes == null) {
-                    Thread.sleep(15)
+                    Thread.sleep(5)
                     val bytes = runCatching { frameFile.readBytes() }.getOrNull()
                     if (bytes != null && bytes.size == frameBytes && (modified != beforeTime || !bytes.contentEquals(lastFrameBytes))) {
                         lastFrameBytes = bytes
@@ -111,7 +111,7 @@ class ThumbnailGenerator(
                     }
                 }
             }
-            Thread.sleep(25)
+            Thread.sleep(10)
         }
         // Eski kare yanlış zamana ait olurdu; hiç göstermemek daha iyi
         lateFrame = true
@@ -136,19 +136,19 @@ class ThumbnailGenerator(
             val ipc = try {
                 MpvIpcClient(MpvIpcTransports.open(ep, AppDirs.isWindows))
             } catch (_: IOException) {
-                Thread.sleep(50)
+                Thread.sleep(15)
                 continue
             }
             // Dosya açılmadan gelen sarma komutu hata döner; yayının açılması beklenir
             while (proc.isAlive && !closed && System.nanoTime() < deadline) {
                 if (ipc.getDouble("duration") != null) {
-                    // Açılışta yazılan ilk kare (0:00) ilk isteğin karesi sanılmasın
-                    val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(LATE_FRAME_WAIT_MS)
-                    while (!frameFile.isFile && System.nanoTime() < until && !closed) Thread.sleep(25)
+                    // Wait briefly for mpv's initial 0:00 raw frame before sending the first seek
+                    val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(INITIAL_FRAME_WAIT_MS)
+                    while (!frameFile.isFile && System.nanoTime() < until && !closed) Thread.sleep(15)
                     client = ipc
                     return ipc
                 }
-                Thread.sleep(100)
+                Thread.sleep(25)
             }
             ipc.close()
             break
@@ -230,10 +230,11 @@ class ThumbnailGenerator(
         private const val FRAME_TIMEOUT_MS = 4_500L
         private const val FIRST_FRAME_TIMEOUT_MS = 20_000L
         private const val LATE_FRAME_WAIT_MS = 1_500L
+        private const val INITIAL_FRAME_WAIT_MS = 600L
         private const val RETRY_AFTER_MS = 8_000L
 
-        /** Önizleme genişliği (piksel); yükseklik videonun en-boy oranından, çift sayıya yuvarlanarak. */
-        const val WIDTH = 288
+        /** Preview decode width (pixels); height scales proportionally to an even integer. */
+        const val WIDTH = 200
 
         fun heightFor(videoWidth: Int, videoHeight: Int, width: Int = WIDTH): Int {
             if (videoWidth <= 0 || videoHeight <= 0) return width * 9 / 16 / 2 * 2

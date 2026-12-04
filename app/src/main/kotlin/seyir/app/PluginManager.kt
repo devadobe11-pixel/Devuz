@@ -567,10 +567,20 @@ class PluginManager(
         fun repositoryUrls(input: String): List<String> {
             val trimmed = input.trim().trimEnd('/')
             val github = Regex("""^https?://(?:www\.)?github\.com/([^/]+)/([^/]+?)(?:\.git)?(?:/.*)?$""").find(trimmed)
-                ?: return listOf(trimmed)
-            val (owner, repo) = github.destructured
-            val raw = "https://raw.githubusercontent.com/$owner/$repo"
-            return listOf("$raw/builds/repo.json", "$raw/master/repo.json", "$raw/main/repo.json", "$raw/builds/plugins.json")
+            if (github != null) {
+                val (owner, repo) = github.destructured
+                val raw = "https://raw.githubusercontent.com/$owner/$repo"
+                return listOf("$raw/builds/repo.json", "$raw/master/repo.json", "$raw/main/repo.json", "$raw/builds/plugins.json")
+            }
+            val forgejo = if (!trimmed.contains("/raw/") && !trimmed.endsWith(".json", ignoreCase = true)) {
+                Regex("""^https?://(?:www\.)?(codeberg\.org|codefloe\.com)/([^/]+)/([^/]+?)(?:\.git)?(?:/.*)?$""").find(trimmed)
+            } else null
+            if (forgejo != null) {
+                val (host, owner, repo) = forgejo.destructured
+                val raw = "https://$host/$owner/$repo/raw/branch"
+                return listOf("$raw/builds/repo.json", "$raw/main/repo.json", "$raw/master/repo.json", "$raw/builds/plugins.json")
+            }
+            return listOf(trimmed)
         }
 
         /** Dosya CloudStream'in Android eklentisi mi (zip içinde classes.dex). */

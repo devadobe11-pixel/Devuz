@@ -117,10 +117,10 @@ class PlayerControlsTest {
 
     @Test
     fun `onizleme yuksekligi en-boy oranindan cift sayiya yuvarlanir`() {
-        assertEquals(162, ThumbnailGenerator.heightFor(1920, 1080))
-        assertEquals(122, ThumbnailGenerator.heightFor(1920, 816))
+        assertEquals(112, ThumbnailGenerator.heightFor(1920, 1080))
+        assertEquals(84, ThumbnailGenerator.heightFor(1920, 816))
         // Boyut bilinmiyorsa 16:9 varsayılır
-        assertEquals(162, ThumbnailGenerator.heightFor(0, 0))
+        assertEquals(112, ThumbnailGenerator.heightFor(0, 0))
     }
 
     @Test

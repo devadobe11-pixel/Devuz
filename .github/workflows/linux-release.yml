@@ -62,6 +62,24 @@ jobs:
           ls -lh dist/linux
           cat dist/linux/SHA256SUMS-linux.txt
 
+      - name: Smoke-test installed .deb package on Ubuntu (Xvfb + mpv)
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb ./dist/linux/devuz_*.deb
+          echo "=== Installed .deb bin files ==="
+          dpkg -L devuz | grep -E '/bin/'
+          echo "=== Tarball bin entries ==="
+          tar -tzf dist/linux/devuz-linux-x64.tar.gz | grep -E '/bin/'
+          launcher="$(dpkg -L devuz | grep -E '/bin/[^/]+$' | head -n 1)"
+          echo "=== Verifying installed mpv ==="
+          mpv --version | head -n 2
+          mpv --no-config --vo=null --ao=null --frames=1 av://lavfi:color=c=black:s=64x64:d=0.1
+          echo "=== Booting installed Devuz GUI under Xvfb ==="
+          mkdir -p /tmp/devuz-smoke
+          timeout 90s env SEYIR_DATA=/tmp/devuz-smoke SEYIR_SCRIPT="wait:1|screen:plugins|screen:settings|wininfo|exit" xvfb-run -a "$launcher"
+          echo "=== Smoke log ==="
+          cat /tmp/devuz-smoke/seyir.log
+          grep -q "\[script\] wininfo tamam" /tmp/devuz-smoke/seyir.log
+
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
         with:

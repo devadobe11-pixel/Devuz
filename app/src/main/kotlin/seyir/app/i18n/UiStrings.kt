@@ -24,8 +24,10 @@ abstract class UiStrings {
     abstract val nowPlaying: String
     abstract val stop: String
     abstract fun appReleased(version: String): String
+    abstract fun appUpdateReady(version: String): String
     abstract val later: String
     abstract val update: String
+    abstract val restartToUpdate: String
     abstract val releasePage: String
     abstract val close: String
     abstract fun deviceConnecting(device: String): String
@@ -63,6 +65,8 @@ abstract class UiStrings {
     abstract val noReleaseYet: String
     abstract fun releaseInfoFailed(code: Int): String
     abstract fun releaseAnnounced(version: String): String
+    abstract fun releaseDownloading(version: String): String
+    abstract fun releaseReady(version: String): String
     abstract fun releaseBuilding(version: String): String
     abstract fun upToDate(version: String): String
     abstract fun updateCheckFailed(reason: String?): String

@@ -9,10 +9,13 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import seyir.app.i18n.I18n
 import seyir.core.AppDirs
+import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.security.MessageDigest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,6 +58,7 @@ class UpdateServiceTest {
             ).apply {
                 apiBaseUrl = "http://localhost:${server.address.port}"
                 httpClientFactory = { OkHttpClient() }
+                autoStage = false
             }
 
             // Empty GitLab releases list stays quiet and reports no release yet on manual check
@@ -88,5 +92,79 @@ class UpdateServiceTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun `stageNow downloads verifies and reuses cached installer before exposing ready`() {
+        val payload = "dummy-installer-bytes".toByteArray()
+        val sha256 = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+        val sumsText = "$sha256  Devuz-1.0.7.exe\n"
+        var installerHits = 0
+        val cacheDir = Files.createTempDirectory("seyir-update-stage").toFile()
+        val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+        val projectPath = URLEncoder.encode(UpdateService.REPOSITORY, StandardCharsets.UTF_8)
+        server.createContext("/") { exchange ->
+            val base = "http://localhost:${server.address.port}"
+            val (code, body) = when (exchange.requestURI.rawPath) {
+                "/projects/$projectPath/releases" -> 200 to """[{"tag_name":"1.0.7","name":"Devuz 1.0.7","_links":{"self":"$base/rel"},"assets":{"links":[{"name":"Devuz-1.0.7.exe","direct_asset_url":"$base/dl.exe"},{"name":"SHA256SUMS-windows.txt","direct_asset_url":"$base/sums.txt"}]}}]""".toByteArray()
+                "/sums.txt" -> 200 to sumsText.toByteArray()
+                "/dl.exe" -> {
+                    installerHits++
+                    200 to payload
+                }
+                else -> 404 to ByteArray(0)
+            }
+            exchange.sendResponseHeaders(code, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val service = UpdateService(
+                scope = scope,
+                autoCheckEnabled = { true },
+                onShutdown = {},
+                currentVersion = "1.0.6",
+            ).apply {
+                apiBaseUrl = "http://localhost:${server.address.port}"
+                httpClientFactory = { OkHttpClient() }
+                autoStage = false
+                updateCacheDir = cacheDir
+            }
+
+            runBlocking { service.checkNow(manual = false) }
+            val release = service.available
+            assertNotNull(release)
+            assertNull(service.readyVersion)
+            if (AppDirs.isWindows) assertNull(service.ready)
+
+            val staged = runBlocking { service.stageNow(release) }
+            assertEquals("Devuz-1.0.7.exe", staged.name)
+            assertEquals("1.0.7", service.readyVersion)
+            assertEquals("1.0.7", service.ready?.version)
+            assertEquals(1, installerHits)
+
+            // Valid cached file is reused without re-downloading
+            runBlocking { service.stageNow(release) }
+            assertEquals(1, installerHits)
+        } finally {
+            server.stop(0)
+            cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `buildApplyScript runs silent installer and relaunches Devuz exe`() {
+        val exe = File("C:\\Users\\O'Brien\\AppData\\Local\\Devuz\\Devuz.exe")
+        val installer = File("C:\\Temp\\Devuz-1.0.7.exe")
+        val exeScript = UpdateService.buildApplyScript(4242L, installer, exe)
+        assertTrue(exeScript.contains("Get-Process -Id 4242"))
+        assertTrue(exeScript.contains("O''Brien"))
+        assertTrue(exeScript.contains("'/qn', '/norestart'"))
+        assertTrue(exeScript.contains("Start-Process -FilePath \$exeQuoted") || exeScript.contains("Start-Process -FilePath 'C:\\Users\\O''Brien"))
+
+        val msiScript = UpdateService.buildApplyScript(99L, File("C:\\Temp\\Devuz-1.0.7.msi"), null)
+        assertTrue(msiScript.contains("'msiexec.exe'"))
+        assertTrue(msiScript.contains("'/i'"))
+        assertTrue(msiScript.contains("'/qn', '/norestart'"))
     }
 }

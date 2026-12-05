@@ -10,7 +10,7 @@ Devuz ships with **no built-in sites or media** — it runs CloudStream-compatib
 
 ## Quick start (Add CloudStream or Devuz plugins in 3 steps)
 
-1. **Download:** Grab the Windows (`Devuz-1.0.6.exe` / `Devuz-windows-x64.zip`) package from [GitLab Releases](https://gitlab.com/devadobe11/devuz/-/releases) *(macOS & Linux installers coming soon)*. **mpv is bundled** on Windows.
+1. **Download:** Grab the Windows (`Devuz-1.0.7.exe` / `Devuz-windows-x64.zip`) package from [GitLab Releases](https://gitlab.com/devadobe11/devuz/-/releases) *(macOS & Linux installers coming soon)*. **mpv is bundled** on Windows.
 2. **Paste a repository:** On first launch (or under **Plugins → Repositories**), paste any:
    - **CloudStream / Devuz GitHub repository URL** (`https://github.com/<user>/<repo>`)
    - **Direct `repo.json` or `plugins.json` URL**

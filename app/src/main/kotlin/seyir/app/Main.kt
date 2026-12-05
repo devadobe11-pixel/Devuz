@@ -414,7 +414,7 @@ private fun StatusBar(controller: AppController) {
     val playing = controller.playback.nowPlaying
     val casting = controller.cast.state
     val error = controller.playback.lastError ?: controller.downloads.lastError ?: controller.uiError
-    val update = controller.updates.available?.takeIf { !controller.updates.dismissed }
+    val update = controller.updates.ready?.takeIf { !controller.updates.dismissed }
     if (playing == null && casting == null && error == null && update == null) return
     Row(
         Modifier.fillMaxWidth().height(52.dp).background(SeyirColors.surface)
@@ -435,16 +435,22 @@ private fun StatusBar(controller: AppController) {
             )
             SeyirButton(t.stop, { controller.playback.stop() }, kind = ButtonKind.Quiet, icon = Icons.Rounded.Stop)
         } else if (error == null && update != null) {
+            val isStaged = controller.updates.readyVersion == update.version
             Icon(Icons.Rounded.SystemUpdateAlt, null, tint = SeyirColors.accent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(12.dp))
             Text(
-                t.appReleased(update.version),
+                if (isStaged) t.appUpdateReady(update.version) else t.appReleased(update.version),
                 Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             SeyirButton(t.later, { controller.updates.dismissed = true }, kind = ButtonKind.Quiet)
             Spacer(Modifier.width(8.dp))
+            val buttonLabel = when {
+                isStaged -> t.restartToUpdate
+                seyir.core.AppUpdate.installerFor(update) != null -> t.update
+                else -> t.releasePage
+            }
             SeyirButton(
-                if (seyir.core.AppUpdate.installerFor(update) != null) t.update else t.releasePage,
+                buttonLabel,
                 { controller.updates.install { controller.uiError = it } },
                 kind = ButtonKind.Primary, icon = Icons.Rounded.SystemUpdateAlt, busy = controller.updates.installing,
             )

@@ -346,7 +346,7 @@ object EnglishStrings : UiStrings() {
     override val tmdbKeyPlaceholder = "Empty: only what the plugin provides"
     override fun heroSlide(n: Int) = "Featured item $n"
     override val sectionApp = "Application"
-    override fun releasesHint(repository: String) = "New versions are published in the $repository repository on GitHub."
+    override fun releasesHint(repository: String) = "New versions are published in the $repository repository on GitLab."
     override val checkForUpdates = "Check for updates"
     override val checkOnStartupTitle = "Check for updates on startup"
     override val checkOnStartupHint = "A new version is announced in the bottom bar; on Windows it installs with one click."
@@ -368,8 +368,8 @@ object EnglishStrings : UiStrings() {
     override val copy = "Copy"
     override val copied = "Copied"
     override val verifyAddressesTitle = "Verify author & addresses"
-    override val verifyAddressesHint = "Opens github.com/devadobe11-pixel/Devuz#support in your browser so you can match the maintainer and addresses."
-    override val verifyOnGitHub = "Verify on GitHub"
+    override val verifyAddressesHint = "Opens gitlab.com/devadobe11/devuz#support in your browser so you can match the maintainer and addresses."
+    override val verifyOnGitLab = "Verify on GitLab"
 
     // ---- Plugin picker ----
     override fun pickerSubtitle(total: Int, installed: Int) = (if (total == 1) "1 plugin" else "$total plugins") + if (installed > 0) " · $installed installed" else ""

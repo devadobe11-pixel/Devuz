@@ -10,7 +10,7 @@ Devuz **hiçbir hazır site ya da içerik barındırmaz** — eklediğiniz Cloud
 
 ## Hızlı başlangıç (CloudStream / Devuz eklentilerini 3 adımda ekleyin)
 
-1. **İndirin:** [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases) sayfasından Windows (`Devuz-1.0.4.exe` / `Devuz-windows-x64.zip`), macOS (M1/M2/M3/M4 Apple Silicon için `Devuz-1.0.4-macos-arm64.dmg` veya eski Intel Mac için `Devuz-1.0.4-macos-x64.dmg`) veya Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) paketini indirin. Windows'ta **mpv içinde gelir**.
+1. **İndirin:** [GitLab Releases](https://gitlab.com/devadobe11/devuz/-/releases) sayfasından Windows (`Devuz-1.0.5.exe` / `Devuz-windows-x64.zip`), macOS (M1/M2/M3/M4 Apple Silicon için `Devuz-1.0.5-macos-arm64.dmg` veya eski Intel Mac için `Devuz-1.0.5-macos-x64.dmg`) veya Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) paketini indirin. Windows'ta **mpv içinde gelir**.
 2. **Depo yapıştırın:** İlk açılışta (ya da **Eklentiler → Depolar** ekranında) şunlardan birini yapıştırın:
    - **CloudStream / Devuz GitHub depo adresi** (`https://github.com/<kullanıcı>/<depo>`)
    - **Doğrudan `repo.json` veya `plugins.json` adresi**
@@ -51,7 +51,7 @@ Devuz **hiçbir hazır site ya da içerik barındırmaz** — eklediğiniz Cloud
 
 ## Kurulum
 
-Kurulum dosyaları ve taşınabilir paketler [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases) sayfasında yayımlanır veya [devadobe11-pixel/Devuz](https://github.com/devadobe11-pixel/Devuz) kaynağından derlenebilir (aşağıda "Kaynaktan derleme").
+Kurulum dosyaları ve taşınabilir paketler [GitLab Releases](https://gitlab.com/devadobe11/devuz/-/releases) sayfasında yayımlanır veya [devadobe11/devuz](https://gitlab.com/devadobe11/devuz) kaynağından derlenebilir (aşağıda "Kaynaktan derleme").
 
 | Sistem | Paket | Not |
 |---|---|---|
@@ -132,8 +132,8 @@ Gereksinimler: JDK 21 (Gradle toolchain ile kendisi bulur ya da indirir) ve git.
 ```
 
 Windows paketleri için önce gömülecek mpv'yi `powershell -File scripts/fetch-mpv.ps1` ile indirin. Sürümler yerelde
-`pwsh scripts/release.ps1 -Version <x.y.z> -NotesFile <notlar.md>` ile derlenir, imzalanır ve yayımlanır; uygulama yalnız
-geçerli bir `SHA256SUMS.sig` (Ed25519, Base64) taşıyan `SHA256SUMS` ile uyuşan kurulum dosyasını yükler. Sürüm
+`pwsh scripts/release.ps1 -Version <x.y.z> -NotesFile <notlar.md>` ile derlenip GitLab Releases'a yayımlanır; uygulama
+Windows güncellemelerini `SHA256SUMS-windows.txt` (varsa `SHA256SUMS.sig` ile) üzerinden doğrular. Sürüm
 `gradle.properties` içindeki `seyirVersion` değerindedir.
 
 Her push öncesi testlerin çalışması için depo kancasını bir kez etkinleştirin: `git config core.hooksPath .githooks`
@@ -211,7 +211,7 @@ scripts/          fetch-mpv.ps1 (Windows paketine gömülen mpv'yi indirir)
 
 Devuz ücretsiz ve açık kaynaklıdır (GPL-3.0). Bağış tamamen isteğe bağlıdır ve zorunlu değildir — bu derleme işinize yaradıysa küçük bir destek bir kahve alır ve güncellemelere katkı sağlar:
 
-- **Bakım yapan:** [`devadobe11-pixel`](https://github.com/devadobe11-pixel) (`github.com/devadobe11-pixel/Devuz`)
+- **Bakım yapan:** [`devadobe11`](https://gitlab.com/devadobe11) (`gitlab.com/devadobe11/devuz`)
 - **USDT (BEP-20):** `0x02fe87a21993220c9b6de6a19c6fd29c314739b3`
 - **USDT (TRC-20):** `TECtDAZ94c5yBGW2oAaUMCspRejdvkbHLZ`
 - **LTC:** `LUdxvLQvND2j6uNQZxy1dTYriVbh9GNusr`

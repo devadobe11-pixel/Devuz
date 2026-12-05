@@ -346,7 +346,7 @@ object TurkishStrings : UiStrings() {
     override val tmdbKeyPlaceholder = "Boş: yalnız eklentinin verdiği bilgiler"
     override fun heroSlide(n: Int) = "Öne çıkan $n"
     override val sectionApp = "Uygulama"
-    override fun releasesHint(repository: String) = "Yeni sürümler GitHub'daki $repository deposunda yayımlanır."
+    override fun releasesHint(repository: String) = "Yeni sürümler GitLab'daki $repository deposunda yayımlanır."
     override val checkForUpdates = "Güncellemeleri denetle"
     override val checkOnStartupTitle = "Açılışta güncellemeleri denetle"
     override val checkOnStartupHint = "Yeni sürüm varsa alt şeritte bildirilir; Windows'ta tek tıkla kurulur."
@@ -368,8 +368,8 @@ object TurkishStrings : UiStrings() {
     override val copy = "Kopyala"
     override val copied = "Kopyalandı"
     override val verifyAddressesTitle = "Yazarı ve adresleri doğrula"
-    override val verifyAddressesHint = "Bakım yapanı ve adresleri doğrulamak için tarayıcıda github.com/devadobe11-pixel/Devuz#support sayfasını açar."
-    override val verifyOnGitHub = "GitHub'da doğrula"
+    override val verifyAddressesHint = "Bakım yapanı ve adresleri doğrulamak için tarayıcıda gitlab.com/devadobe11/devuz#support sayfasını açar."
+    override val verifyOnGitLab = "GitLab'da doğrula"
 
     // ---- Eklenti seçim penceresi ----
     override fun pickerSubtitle(total: Int, installed: Int) = "$total eklenti" + if (installed > 0) " · $installed kurulu" else ""

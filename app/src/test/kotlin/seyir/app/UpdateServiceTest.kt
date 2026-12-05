@@ -11,6 +11,8 @@ import seyir.app.i18n.I18n
 import seyir.core.AppDirs
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,11 +31,17 @@ class UpdateServiceTest {
 
     @Test
     fun `checkNow waits for matching OS asset and resets dismissal on newer version`() {
-        val osAsset = if (AppDirs.isWindows) "Devuz-1.0.4.exe" else "Devuz-1.0.4.dmg"
-        var latestJson = """{"tag_name":"1.0.4","name":"Devuz 1.0.4","html_url":"https://example.com/1.0.4","assets":[]}"""
+        val osAsset = if (AppDirs.isWindows) "Devuz-1.0.5.exe" else "Devuz-1.0.5.dmg"
+        var releasesJson = "[]"
         val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
-        server.createContext("/repos/${UpdateService.REPOSITORY}/releases/latest") { exchange ->
-            val bytes = latestJson.toByteArray()
+        val projectPath = URLEncoder.encode(UpdateService.REPOSITORY, StandardCharsets.UTF_8)
+        server.createContext("/") { exchange ->
+            if (exchange.requestURI.rawPath != "/projects/$projectPath/releases") {
+                exchange.sendResponseHeaders(404, 0)
+                exchange.responseBody.close()
+                return@createContext
+            }
+            val bytes = releasesJson.toByteArray()
             exchange.sendResponseHeaders(200, bytes.size.toLong())
             exchange.responseBody.use { it.write(bytes) }
         }
@@ -42,36 +50,40 @@ class UpdateServiceTest {
             val service = UpdateService(
                 scope = scope,
                 autoCheckEnabled = { true },
-                githubToken = { "" },
                 onShutdown = {},
-                currentVersion = "1.0.3",
+                currentVersion = "1.0.4",
             ).apply {
                 apiBaseUrl = "http://localhost:${server.address.port}"
                 httpClientFactory = { OkHttpClient() }
             }
 
-            // While CI is still building (no OS asset yet), auto-check stays quiet and manual check notes build status
+            // Empty GitLab releases list stays quiet and reports no release yet on manual check
+            assertEquals(I18n.current.noReleaseYet, runBlocking { service.checkNow(manual = true) })
+            assertNull(service.available)
+
+            // Upcoming or asset-less release keeps auto-check quiet and manual check notes build status
+            releasesJson = """[{"tag_name":"1.0.5","name":"Devuz 1.0.5","_links":{"self":"https://example.com/1.0.5"},"assets":{"links":[]}}]"""
             runBlocking { service.checkNow(manual = false) }
             assertNull(service.available)
             val buildingMsg = runBlocking { service.checkNow(manual = true) }
-            assertEquals(I18n.current.releaseBuilding("1.0.4"), buildingMsg)
+            assertEquals(I18n.current.releaseBuilding("1.0.5"), buildingMsg)
             assertNull(service.available)
 
-            // Once matching OS asset is live on GitHub, available pops up and dismissing only hides 1.0.4
-            val extra = if (AppDirs.isWindows) "" else ""","devuz_1.0.4_amd64.deb""""
-            latestJson = """{"tag_name":"1.0.4","name":"Devuz 1.0.4","html_url":"https://example.com/1.0.4","assets":[{"name":"$osAsset","url":"https://example.com/dl"}${if (extra.isNotEmpty()) """,{"name":"devuz_1.0.4_amd64.deb","url":"https://example.com/deb"}""" else ""}]}"""
+            // Once matching OS asset is attached to GitLab release, available pops up and dismissing only hides 1.0.5
+            val extra = if (AppDirs.isWindows) "" else """,{"name":"devuz_1.0.5_amd64.deb","direct_asset_url":"https://example.com/deb"}"""
+            releasesJson = """[{"tag_name":"1.0.5","name":"Devuz 1.0.5","_links":{"self":"https://example.com/1.0.5"},"assets":{"links":[{"name":"$osAsset","direct_asset_url":"https://example.com/dl"}$extra]}}]"""
             runBlocking { service.checkNow(manual = false) }
             assertNotNull(service.available)
-            assertEquals("1.0.4", service.available?.version)
+            assertEquals("1.0.5", service.available?.version)
             assertFalse(service.dismissed)
             service.dismissed = true
             assertTrue(service.dismissed)
 
-            // Newer version clears per-version dismissal so 1.0.5 notifies immediately
-            val nextAsset = osAsset.replace("1.0.4", "1.0.5")
-            latestJson = """{"tag_name":"1.0.5","name":"Devuz 1.0.5","html_url":"https://example.com/1.0.5","assets":[{"name":"$nextAsset","url":"https://example.com/dl2"},{"name":"devuz_1.0.5_amd64.deb","url":"https://example.com/deb2"}]}"""
+            // Newer version clears per-version dismissal so 1.0.6 notifies immediately
+            val nextAsset = osAsset.replace("1.0.5", "1.0.6")
+            releasesJson = """[{"tag_name":"1.0.6","name":"Devuz 1.0.6","_links":{"self":"https://example.com/1.0.6"},"assets":{"links":[{"name":"$nextAsset","direct_asset_url":"https://example.com/dl2"},{"name":"devuz_1.0.6_amd64.deb","direct_asset_url":"https://example.com/deb2"}]}}]"""
             runBlocking { service.checkNow(manual = false) }
-            assertEquals("1.0.5", service.available?.version)
+            assertEquals("1.0.6", service.available?.version)
             assertFalse(service.dismissed)
         } finally {
             server.stop(0)

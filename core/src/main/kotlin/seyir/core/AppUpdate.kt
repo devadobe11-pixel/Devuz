@@ -62,24 +62,35 @@ object AppUpdate {
     }
 
     /**
-     * `GET /repos/{sahip}/{depo}/releases` yanıtından en yeni sürüm: taslaklar atlanır, ön sürümler yalnız
-     * [includePrereleases] doğruysa sayılır (ön sürüm kullanan, sonraki ön sürümü ve son sürümü de görsün).
+     * `GET /projects/{id}/releases` (GitLab) veya `/repos/{owner}/{repo}/releases` (GitHub) yanıtından en yeni sürüm:
+     * taslak ve yaklaşan sürümler atlanır; ön sürümler yalnız [includePrereleases] doğruysa sayılır.
      */
     fun newestRelease(json: JsonNode, includePrereleases: Boolean): AppRelease? =
-        json.filter { !it.path("draft").asBoolean(false) && (includePrereleases || !it.path("prerelease").asBoolean(false)) }
+        json.filter { node ->
+            val tag = node.path("tag_name").asText("")
+            !node.path("draft").asBoolean(false) &&
+                !node.path("upcoming_release").asBoolean(false) &&
+                (includePrereleases || (!node.path("prerelease").asBoolean(false) && !isPrerelease(tag)))
+        }
             .mapNotNull(::parseRelease)
             .fold(null as AppRelease?) { best, next -> if (best == null || isNewer(next.version, best.version)) next else best }
 
-    /** `GET /repos/{sahip}/{depo}/releases/latest` yanıtı. Taslak ve ön sürümler GitHub'da zaten "latest" olmaz. */
+    /** Tek bir GitLab ya da GitHub sürüm JSON nesnesini okur; geçersizse null. */
     fun parseRelease(json: JsonNode): AppRelease? {
         val tag = json.path("tag_name").asText("").ifBlank { return null }
+        val rawAssets = json.path("assets")
+        val assetNodes = if (rawAssets.isArray) rawAssets else rawAssets.path("links")
+        val assets = assetNodes.associate { item ->
+            val name = item.path("name").asText("")
+            val url = item.path("direct_asset_url").asText("").ifBlank { item.path("url").asText("") }
+            name to url
+        }.filterKeys { it.isNotEmpty() }.filterValues { it.isNotEmpty() }
         return AppRelease(
             version = tag.removePrefix("v"),
             name = json.path("name").asText("").ifBlank { tag },
-            notes = json.path("body").asText("").ifBlank { null },
-            pageUrl = json.path("html_url").asText(""),
-            assets = json.path("assets").associate { it.path("name").asText("") to it.path("url").asText("") }
-                .filterKeys { it.isNotEmpty() },
+            notes = json.path("body").asText("").ifBlank { json.path("description").asText("") }.ifBlank { null },
+            pageUrl = json.path("html_url").asText("").ifBlank { json.path("_links").path("self").asText("") },
+            assets = assets,
         )
     }
 

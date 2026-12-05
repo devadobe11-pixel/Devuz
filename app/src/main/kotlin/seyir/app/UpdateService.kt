@@ -22,26 +22,26 @@ import java.awt.Desktop
 import java.io.File
 import java.io.IOException
 import java.net.URI
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.system.exitProcess
 
 /**
- * Checks GitHub Releases for new Devuz releases (at startup, every 30 min while running, or manually),
+ * Checks GitLab Releases for new Devuz releases (at startup, every 30 min while running, or manually),
  * waits until the current OS build package is attached, and on Windows downloads and verifies the `.exe`/`.msi`
  * against `SHA256SUMS-windows.txt` (plus `.sig` when present) before launching it.
  */
 class UpdateService internal constructor(
     private val scope: kotlinx.coroutines.CoroutineScope,
     private val autoCheckEnabled: () -> Boolean,
-    private val githubToken: () -> String,
     private val onShutdown: () -> Unit,
     val currentVersion: String = readEmbeddedVersion(),
 ) {
     constructor(controller: AppController) : this(
         controller.scope,
         { controller.settings.checkAppUpdates },
-        { controller.settings.githubToken },
         controller::shutdown,
     )
     var available by mutableStateOf<AppRelease?>(null)
@@ -60,7 +60,7 @@ class UpdateService internal constructor(
             dismissedVersion = if (value) available?.version else null
         }
 
-    internal var apiBaseUrl: String = GITHUB_API_BASE
+    internal var apiBaseUrl: String = GITLAB_API_BASE
     internal var checkIntervalMs: Long = CHECK_INTERVAL_MS
     internal var httpClientFactory: () -> OkHttpClient = { Network.client.newBuilder().callTimeout(60, TimeUnit.SECONDS).build() }
 
@@ -101,9 +101,10 @@ class UpdateService internal constructor(
         return try {
             val message = runCatching {
                 val prerelease = AppUpdate.isPrerelease(currentVersion)
-                val path = if (prerelease) "releases?per_page=30" else "releases/latest"
-                val request = authorized(Request.Builder().url("${apiBaseUrl.trimEnd('/')}/repos/$REPOSITORY/$path"))
-                    .header("Accept", "application/vnd.github+json")
+                val project = URLEncoder.encode(REPOSITORY, StandardCharsets.UTF_8)
+                val request = Request.Builder()
+                    .url("${apiBaseUrl.trimEnd('/')}/projects/$project/releases?per_page=30")
+                    .header("Accept", "application/json")
                     .build()
                 client().newCall(request).execute().use { response ->
                     when {
@@ -114,8 +115,12 @@ class UpdateService internal constructor(
                         !response.isSuccessful -> t.releaseInfoFailed(response.code)
                         else -> {
                             val json = mapper.readTree(response.body.string())
-                            val release = if (prerelease) AppUpdate.newestRelease(json, includePrereleases = true) else AppUpdate.parseRelease(json)
+                            val release = AppUpdate.newestRelease(json, includePrereleases = prerelease)
                             when {
+                                release == null && json.isArray && json.isEmpty -> {
+                                    available = null
+                                    t.noReleaseYet
+                                }
                                 release == null || !AppUpdate.isNewer(release.version, currentVersion) -> {
                                     available = null
                                     t.upToDate(currentVersion)
@@ -176,7 +181,7 @@ class UpdateService internal constructor(
                 val dir = File(AppDirs.data, "cache/update").apply { mkdirs() }
                 val target = File(dir, safeName)
                 val part = File(dir, "$safeName.part")
-                val request = authorized(Request.Builder().url(installer.value)).header("Accept", "application/octet-stream").build()
+                val request = Request.Builder().url(installer.value).build()
                 client().newBuilder().callTimeout(30, TimeUnit.MINUTES).build().newCall(request).execute().use { response ->
                     check(response.isSuccessful) { "HTTP ${response.code}" }
                     response.body.byteStream().use { input -> part.outputStream().use { input.copyTo(it) } }
@@ -222,7 +227,7 @@ class UpdateService internal constructor(
 
     /** Küçük bir sürüm dosyasını (özet listesi, imza) belleğe indirir; [limit]'i aşarsa hata verir. */
     private fun downloadSmall(url: String, limit: Long): ByteArray {
-        val request = authorized(Request.Builder().url(url)).header("Accept", "application/octet-stream").build()
+        val request = Request.Builder().url(url).build()
         client().newCall(request).execute().use { response ->
             check(response.isSuccessful) { "HTTP ${response.code}" }
             val body = response.body
@@ -233,20 +238,14 @@ class UpdateService internal constructor(
         }
     }
 
-    /** Erişim anahtarı yalnız GitHub'a giden bu isteklere eklenir (OkHttp başka sunucuya yönlendirmede onu atar). */
-    private fun authorized(builder: Request.Builder): Request.Builder {
-        val token = githubToken().trim()
-        return if (token.isEmpty()) builder else builder.header("Authorization", "token $token")
-    }
-
     companion object {
         private const val TAG = "UpdateService"
-        private const val GITHUB_API_BASE = "https://api.github.com"
+        private const val GITLAB_API_BASE = "https://gitlab.com/api/v4"
         private const val CHECK_INTERVAL_MS = 30L * 60_000L
         private const val MAX_SUMS_BYTES = 64L * 1024
         private const val MAX_SIGNATURE_BYTES = 1024L
         /** Sürümlerin yayımlandığı depo. */
-        const val REPOSITORY = "devadobe11-pixel/Devuz"
+        const val REPOSITORY = "devadobe11/devuz"
 
         private fun readEmbeddedVersion(): String =
             UpdateService::class.java.getResourceAsStream("/seyir/version.txt")

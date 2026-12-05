@@ -1,186 +1,186 @@
-﻿#Requires -Version 7.0
-<#
+﻿<#
 .SYNOPSIS
-    Seyir sürümünü yerelde derler, imzalar ve GitHub Releases'ta yayımlar.
+    Devuz sürümünü yerelde derler, özetler ve GitLab Releases'ta yayımlar.
 
 .DESCRIPTION
-    GitHub Actions bu hesapta kullanılamadığı için sürüm yerelde çıkarılır. Adımlar sırayla:
+    Adımlar sırayla:
       1. Git ağacı temiz mi, -Version gradle.properties içindeki seyirVersion ile aynı mı
       2. :core:test :app:test
-      3. :app:packageMsi :app:packageExe
-      4. Kurulum dosyaları dist/v<sürüm>/ altına toplanır
-      5. SHA256SUMS yazılır (küçük harf hex, iki boşluk, dosya adı, LF satır sonu)
-      6. SHA256SUMS, Ed25519 özel anahtarıyla imzalanır -> SHA256SUMS.sig (Base64); anahtar
-         $env:SEYIR_SIGNING_KEY ya da ~/.seyir-release/ed25519-private.pem
-      7. gh release create v<sürüm> [--prerelease] --notes-file <dosya> + dosyalar
+      3. :app:packageExe :app:createDistributable (Windows kurulumu + taşınabilir ZIP)
+      4. dist/<tag>/ altına .exe, Devuz-windows-x64.zip, SHA256SUMS-windows.txt toplanır
+      5. İmza anahtarı varsa SHA256SUMS + SHA256SUMS.sig (Ed25519) da eklenir
+      6. GitLab Generic Packages + Releases REST API ile sürüm yayımlanır ($env:GITLAB_TOKEN)
 
-    Uygulama yalnız SHA256SUMS imzası gömülü açık anahtarla doğrulanırsa ve kurulum dosyasının özeti
-    listedeki satırla uyuşursa güncelleme kurar; bu yüzden üç dosya (kurulumlar, SHA256SUMS,
-    SHA256SUMS.sig) sürümde bulunmalıdır. Özel anahtarı depoya koymayın.
-
-    -DryRun: paketlemeyi ve gh adımını atlar; geri kalan her şeyi (denetimler, testler, özet, imza,
-    imza doğrulaması) varsa mevcut dosyalar üzerinde çalıştırır. Hiçbir şeyi yayımlamaz.
-
-.PARAMETER Version
-    Yayımlanacak sürüm (1.2.3, v1.2.3 ya da 1.2.3-beta.1). Sayısal kısım gradle.properties içindeki
-    seyirVersion ile aynı olmalı; ek varsa sürüm kendiliğinden ön sürüm olarak işaretlenir.
-
-.PARAMETER Prerelease
-    Sürümü GitHub'da ön sürüm olarak işaretler (güncelleme denetimi ön sürümleri görmez).
-
-.PARAMETER DryRun
-    Paketlemeyi ve GitHub adımını atlar (bkz. yukarısı).
-
-.PARAMETER NotesFile
-    İki dilli (Türkçe + İngilizce) sürüm notları dosyası. -DryRun dışında zorunludur.
-
-.EXAMPLE
-    pwsh scripts/release.ps1 -Version 1.1.0 -NotesFile notes-1.1.0.md
-    pwsh scripts/release.ps1 -Version 1.1.0 -DryRun
+    -DryRun: paketlemeyi ve yüklemeyi atlar; denetimler, testler ve özetler çalışır.
 #>
 param(
     [Parameter(Mandatory)][string]$Version,
-    [switch]$Prerelease,
     [switch]$DryRun,
-    [string]$NotesFile = ''
+    [string]$NotesFile = '',
+    [string]$Token = $env:GITLAB_TOKEN,
+    [string]$Remote = 'gitlab'
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-$gradle = Join-Path $root ($IsWindows ? 'gradlew.bat' : 'gradlew')
-$repository = 'devadobe11-pixel/Devuz'
+$onWindows = [System.IO.Path]::DirectorySeparatorChar -eq '\'
+$gradle = Join-Path $root ($(if ($onWindows) { 'gradlew.bat' } else { 'gradlew' }))
+$repository = 'devadobe11/devuz'
+$encodedRepo = [uri]::EscapeDataString($repository)
+$apiBase = 'https://gitlab.com/api/v4'
 
 function Write-Step([string]$text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
 
-# Çıkış koduna bakarak dış komut çalıştırır; hata varsa betiği durdurur
 function Invoke-Checked([string]$what, [scriptblock]$command) {
     & $command
     if ($LASTEXITCODE -ne 0) { throw "$what başarısız (çıkış kodu $LASTEXITCODE)" }
 }
 
+function Assert-Release([string]$message) {
+    if ($DryRun) { Write-Warning "$message (-DryRun olduğu için devam ediliyor)" } else { throw $message }
+}
+
 # ---- 1. Ön denetimler ----
-Write-Step '1/7 Ön denetimler'
+Write-Step '1/6 Ön denetimler'
 $Version = $Version.TrimStart('v', 'V')
-# Ön sürüm etiketi (1.2.3-beta.1) kabul edilir; paket sürümü yalnız sayısal kısımdır (MSI başka biçim almıyor)
 if ($Version -notmatch '^(\d+\.\d+\.\d+)(-[0-9A-Za-z.]+)?$') { throw "Sürüm x.y.z ya da x.y.z-ek biçiminde olmalı: $Version" }
 $packageVersion = $Matches[1]
-if ($Matches[2]) { $Prerelease = $true }
 
 $propsLine = Get-Content (Join-Path $root 'gradle.properties') | Where-Object { $_ -match '^\s*seyirVersion\s*=' } | Select-Object -First 1
 if (-not $propsLine) { throw 'gradle.properties içinde seyirVersion yok' }
 $buildVersion = ($propsLine -split '=', 2)[1].Trim()
 if ($buildVersion -ne $packageVersion) {
-    throw "Sürüm uyuşmuyor: -Version $Version, gradle.properties seyirVersion=$buildVersion. Önce gradle.properties'i güncelleyip commit'leyin."
+    throw "Sürüm uyuşmuyor: -Version $Version, gradle.properties seyirVersion=$buildVersion."
 }
 
 $dirty = git status --porcelain
 if ($LASTEXITCODE -ne 0) { throw 'git status çalışmadı' }
 if ($dirty) {
-    # Deneme çalıştırmasında yalnız uyarı: betiğin kendisini geliştirirken ağaç doğal olarak kirlidir
-    if ($DryRun) { Write-Warning "Git ağacı temiz değil (-DryRun olduğu için devam ediliyor):`n$($dirty -join "`n")" }
+    if ($DryRun) { Write-Warning "Git ağacı temiz değil (-DryRun):`n$($dirty -join "`n")" }
     else { throw "Git ağacı temiz değil; önce commit'leyin:`n$($dirty -join "`n")" }
 }
 
-$tag = "v$Version"
+$tag = $Version
 if (-not $DryRun) {
-    if (-not $NotesFile) { throw '-NotesFile zorunlu (Türkçe + İngilizce sürüm notları); yalnız -DryRun onsuz çalışır.' }
+    if (-not $NotesFile) { throw '-NotesFile zorunlu (yalnız -DryRun onsuz çalışır).' }
     if (-not (Test-Path $NotesFile) -or -not (Get-Content $NotesFile -Raw).Trim()) { throw "Sürüm notları dosyası yok ya da boş: $NotesFile" }
-    if (git tag --list $tag) { throw "$tag etiketi zaten var" }
-    Invoke-Checked 'gh oturumu' { gh auth status 2>&1 | Out-Null }
-}
-elseif ($NotesFile -and -not (Test-Path $NotesFile)) {
-    Write-Warning "Sürüm notları dosyası bulunamadı: $NotesFile"
+    if (-not $Token) { throw 'GITLAB_TOKEN ortam değişkeni (veya -Token) gerekli (api + write_repository kapsamıyla).' }
 }
 
-# Yerelde olmayan ama uzakta duran etiket ve itilmemiş HEAD: gh release create etiketi uzakta HEAD'e
-# oluşturur; HEAD itilmemişse sürüm, depoda bulunmayan bir işlemeye bağlanır. Bu denetimler paketlemeden
-# önce yapılır. -DryRun'da (ağ yoksa ya da uzak tanımsızsa) yalnız uyarı verir.
-function Assert-Release([string]$message) {
-    if ($DryRun) { Write-Warning "$message (-DryRun olduğu için devam ediliyor)" } else { throw $message }
-}
+$remoteTag = git ls-remote --tags $Remote "refs/tags/$tag"
+if ($LASTEXITCODE -ne 0) { Assert-Release "Uzaktaki etiketler okunamadı ($Remote)" }
+elseif ($remoteTag) { Assert-Release "$tag etiketi uzakta ($Remote) zaten var" }
 
-$remoteTag = git ls-remote --tags origin "refs/tags/$tag"
-if ($LASTEXITCODE -ne 0) { Assert-Release 'Uzaktaki etiketler okunamadı (git ls-remote origin)' }
-elseif ($remoteTag) { Assert-Release "$tag etiketi uzakta (origin) zaten var" }
-
-git fetch origin --quiet
-if ($LASTEXITCODE -ne 0) { Assert-Release 'git fetch origin çalışmadı; HEAD itilmiş mi doğrulanamadı' }
-else {
+git fetch $Remote --quiet
+if ($LASTEXITCODE -ne 0) {
+    Assert-Release "git fetch $Remote çalışmadı"
+} else {
     $head = git rev-parse HEAD
-    $originMain = git rev-parse origin/main 2>$null
-    $pushed = ($head -eq $originMain)
-    if (-not $pushed) {
-        # main dışındaki bir uzak dalda bulunan HEAD de yayımlanabilir
-        $containing = git branch -r --contains $head 2>$null
-        $pushed = [bool]$containing
-    }
-    if (-not $pushed) { Assert-Release "HEAD ($($head.Substring(0, 8))) uzağa itilmemiş; önce 'git push' yapın" }
+    $containing = git branch -r --contains $head | Where-Object { $_ -match "^\s*$Remote/" }
+    if (-not $containing) { Assert-Release "HEAD ($($head.Substring(0, 8))) '$Remote' uzağına itilmemiş; önce 'git push $Remote main' yapın" }
 }
 
-# Anahtar yolu: önce ortam değişkeni, yoksa varsayılan konum (depo dışında)
 $keyPath = $env:SEYIR_SIGNING_KEY
 if (-not $keyPath) { $keyPath = Join-Path $HOME '.seyir-release/ed25519-private.pem' }
-if (-not (Test-Path $keyPath)) { throw "İmza anahtarı bulunamadı: $keyPath (SEYIR_SIGNING_KEY ile başka yol verilebilir)" }
-Write-Host "Sürüm $Version, imza anahtarı: $keyPath"
+$hasKey = Test-Path $keyPath
+Write-Host "Sürüm $Version, hedef: https://gitlab.com/$repository (imza anahtarı: $(if ($hasKey) { $keyPath } else { 'yok, SHA256SUMS-windows.txt kullanılacak' }))"
 
 # ---- 2. Testler ----
-Write-Step '2/7 Testler'
-Invoke-Checked 'Testler' { & $gradle ':core:test' ':app:test' }
+Write-Step '2/6 Testler'
+Invoke-Checked 'Testler' { & $gradle --no-daemon --console=plain ':core:test' ':app:test' }
 
 # ---- 3. Paketleme ----
-Write-Step '3/7 Paketleme'
-if ($DryRun) { Write-Host '(-DryRun: paketleme atlandı; mevcut dosyalar kullanılır)' }
-# Uygulamanın kendine bildirdiği sürüm ön sürüm ekiyle birlikte (güncelleme denetimi ön sürümleri ancak böyle ayırır)
-else { Invoke-Checked 'Paketleme' { & $gradle ':app:packageMsi' ':app:packageExe' "-PseyirReleaseVersion=$Version" } }
+Write-Step '3/6 Windows Paketleme'
+if ($DryRun) {
+    Write-Host '(-DryRun: paketleme atlandı; mevcut dosyalar kullanılır)'
+} else {
+    $mpvExe = Join-Path $root 'app/resources/windows/mpv/mpv.exe'
+    if (-not (Test-Path $mpvExe)) {
+        Invoke-Checked 'fetch-mpv.ps1' { powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'fetch-mpv.ps1') }
+    }
+    Invoke-Checked 'Paketleme' { & $gradle --no-daemon --console=plain ':app:packageExe' ':app:createDistributable' "-PseyirReleaseVersion=$Version" }
+}
 
 # ---- 4. Kurulum dosyalarını topla ----
-Write-Step "4/7 Kurulum dosyaları -> dist/$tag"
+Write-Step "4/6 Kurulum dosyaları -> dist/$tag"
 $dist = Join-Path $root "dist/$tag"
 New-Item -ItemType Directory -Force $dist | Out-Null
-# Eski deneme çıktıları yeni özet listesine karışmasın
-Get-ChildItem $dist -File | Where-Object { $_.Name -in 'SHA256SUMS', 'SHA256SUMS.sig' } | Remove-Item -Force
+Get-ChildItem $dist -File | Where-Object { $_.Name -in 'SHA256SUMS', 'SHA256SUMS.sig', 'SHA256SUMS-windows.txt' } | Remove-Item -Force
 $binaries = Join-Path $root 'app/build/compose/binaries/main'
-$found = @(
-    Get-ChildItem (Join-Path $binaries 'msi') -Filter "*$packageVersion*.msi" -ErrorAction SilentlyContinue
-    Get-ChildItem (Join-Path $binaries 'exe') -Filter "*$packageVersion*.exe" -ErrorAction SilentlyContinue
-)
-if ($found.Count -eq 0 -and -not $DryRun) { throw "Derleme çıktısı bulunamadı: $binaries" }
-foreach ($file in $found) { Copy-Item $file.FullName $dist -Force }
-$installers = @(Get-ChildItem $dist -File | Where-Object { $_.Extension -in '.msi', '.exe' } | Sort-Object Name)
-if ($installers.Count -eq 0) { Write-Warning 'Kurulum dosyası yok (-DryRun); özet listesi boş olacak.' }
-$installers | ForEach-Object { Write-Host ('  {0}  {1:N1} MB' -f $_.Name, ($_.Length / 1MB)) }
+$exeFiles = @(Get-ChildItem (Join-Path $binaries 'exe') -Filter "*$packageVersion*.exe" -ErrorAction SilentlyContinue)
+if ($exeFiles.Count -eq 0 -and -not $DryRun) { throw "EXE derleme çıktısı bulunamadı: $binaries\exe" }
+foreach ($file in $exeFiles) { Copy-Item $file.FullName $dist -Force }
 
-# ---- 5. SHA256SUMS ----
-Write-Step '5/7 SHA256SUMS'
-# sha256sum biçimi: küçük harf hex, iki boşluk, dosya adı; LF satır sonu, BOM yok
-$lines = foreach ($file in ($installers | Sort-Object Name)) {
+$appDir = Get-ChildItem (Join-Path $binaries 'app') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($appDir) {
+    $zipPath = Join-Path $dist 'Devuz-windows-x64.zip'
+    Compress-Archive -Path $appDir.FullName -DestinationPath $zipPath -Force
+} elseif (-not $DryRun) {
+    throw "Taşınabilir uygulama klasörü bulunamadı: $binaries\app"
+}
+
+$packages = @(Get-ChildItem $dist -File | Where-Object { $_.Extension -in '.exe', '.msi', '.zip' } | Sort-Object Name)
+$packages | ForEach-Object { Write-Host ('  {0}  {1:N1} MB' -f $_.Name, ($_.Length / 1MB)) }
+
+# ---- 5. SHA256SUMS-windows.txt (+ isteğe bağlı Ed25519) ----
+Write-Step '5/6 SHA256 özetleri'
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$lines = foreach ($file in $packages) {
     '{0}  {1}' -f (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $file.Name
 }
-$sumsPath = Join-Path $dist 'SHA256SUMS'
+$winSumsPath = Join-Path $dist 'SHA256SUMS-windows.txt'
 $sumsText = if ($lines) { ($lines -join "`n") + "`n" } else { '' }
-[System.IO.File]::WriteAllText($sumsPath, $sumsText, [System.Text.UTF8Encoding]::new($false))
-Get-Content $sumsPath | ForEach-Object { Write-Host "  $_" }
+[System.IO.File]::WriteAllText($winSumsPath, $sumsText, $utf8NoBom)
+Get-Content $winSumsPath | ForEach-Object { Write-Host "  $_" }
 
-# ---- 6. İmza ----
-Write-Step '6/7 İmza (Ed25519)'
-# Gradle --args değerinde tek tırnak boşluklu yolları korur
-Invoke-Checked 'İmzalama' { & $gradle -q ':cli:run' "--args=sign '$sumsPath' --key '$keyPath'" }
-Invoke-Checked 'İmza doğrulama' { & $gradle -q ':cli:run' "--args=verify '$sumsPath'" }
-if (-not (Test-Path "$sumsPath.sig")) { throw 'SHA256SUMS.sig üretilemedi' }
+$assets = @($packages.FullName) + @($winSumsPath)
+if ($hasKey) {
+    $sumsPath = Join-Path $dist 'SHA256SUMS'
+    [System.IO.File]::WriteAllText($sumsPath, $sumsText, $utf8NoBom)
+    Invoke-Checked 'İmzalama' { & $gradle -q ':cli:run' "--args=sign '$sumsPath' --key '$keyPath'" }
+    Invoke-Checked 'İmza doğrulama' { & $gradle -q ':cli:run' "--args=verify '$sumsPath'" }
+    if (-not (Test-Path "$sumsPath.sig")) { throw 'SHA256SUMS.sig üretilemedi' }
+    $assets += @($sumsPath, "$sumsPath.sig")
+}
 
-# ---- 7. Yayın ----
-Write-Step '7/7 GitHub sürümü'
-$assets = @($installers.FullName) + @($sumsPath, "$sumsPath.sig")
-$ghArgs = @('release', 'create', $tag, '--repo', $repository, '--title', "Seyir $Version", '--target', (git rev-parse HEAD))
-if ($Prerelease) { $ghArgs += '--prerelease' }
-if ($NotesFile -and (Test-Path $NotesFile)) { $ghArgs += @('--notes-file', $NotesFile) }
-$ghArgs += $assets
+# ---- 6. GitLab yayını ----
+Write-Step '6/6 GitLab sürümü'
 if ($DryRun) {
-    Write-Host '(-DryRun: yayımlanmadı) Çalıştırılacak komut:'
-    Write-Host ('  gh ' + (($ghArgs | ForEach-Object { if ($_ -match '\s') { "'$_'" } else { $_ } }) -join ' '))
-    Write-Host "`nDeneme tamamlandı: $dist"
+    Write-Host "(-DryRun: GitLab yüklemesi atlandı) Paketler: $($assets.Count) dosya -> https://gitlab.com/$repository/-/releases/$tag"
     return
 }
-Invoke-Checked 'gh release create' { gh @ghArgs }
-Write-Host "`nYayımlandı: https://github.com/$repository/releases/tag/$tag" -ForegroundColor Green
+
+$links = @()
+foreach ($assetPath in $assets) {
+    $name = Split-Path -Leaf $assetPath
+    $pkgUrl = "$apiBase/projects/$encodedRepo/packages/generic/devuz/$Version/$name"
+    Write-Host "  Yükleniyor: $name"
+    $resp = curl.exe --fail-with-body -sS -X PUT -H "PRIVATE-TOKEN: $Token" --upload-file $assetPath $pkgUrl
+    if ($LASTEXITCODE -ne 0) { throw "Generic package yükleme ($name) başarısız ($LASTEXITCODE): $resp" }
+    $links += @{
+        name              = $name
+        url               = $pkgUrl
+        direct_asset_path = "/$name"
+        link_type         = 'package'
+    }
+}
+
+$notes = [System.IO.File]::ReadAllText((Resolve-Path $NotesFile).Path, [System.Text.Encoding]::UTF8)
+$payload = @{
+    name        = "Devuz $Version"
+    tag_name    = $tag
+    ref         = (git rev-parse HEAD).Trim()
+    description = $notes
+    assets      = @{ links = $links }
+} | ConvertTo-Json -Depth 5
+
+$payloadFile = Join-Path $dist 'gitlab-release.json'
+[System.IO.File]::WriteAllText($payloadFile, $payload, $utf8NoBom)
+try {
+    $relResp = curl.exe --fail-with-body -sS -X POST -H "PRIVATE-TOKEN: $Token" -H 'Content-Type: application/json' --data-binary "@$payloadFile" "$apiBase/projects/$encodedRepo/releases"
+    if ($LASTEXITCODE -ne 0) { throw "GitLab release oluşturma başarısız ($LASTEXITCODE): $relResp" }
+} finally {
+    Remove-Item $payloadFile -Force -ErrorAction SilentlyContinue
+}
+Write-Host "`nYayımlandı: https://gitlab.com/$repository/-/releases/$tag" -ForegroundColor Green

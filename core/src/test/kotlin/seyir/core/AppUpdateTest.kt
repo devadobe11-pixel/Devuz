@@ -80,4 +80,25 @@ class AppUpdateTest {
         assertTrue(AppUpdate.hasPlatformAsset(built, "Linux"))
         assertEquals("SHA256SUMS-windows.txt", AppUpdate.checksumAssetFor(built)?.key)
     }
+
+    @Test
+    fun parsesGitLabReleasesAndFiltersUpcomingOrPrerelease() {
+        val json = jacksonObjectMapper().readTree(
+            """[
+                {"tag_name":"1.0.6","name":"Devuz 1.0.6","upcoming_release":true,"_links":{"self":"https://gitlab.com/o/r/-/releases/1.0.6"},"assets":{"links":[{"name":"Devuz-1.0.6.exe","direct_asset_url":"https://gitlab.com/o/r/-/releases/1.0.6/downloads/Devuz-1.0.6.exe"}]}},
+                {"tag_name":"1.0.6-beta.1","name":"Devuz 1.0.6 Beta","_links":{"self":"https://gitlab.com/o/r/-/releases/1.0.6-beta.1"},"assets":{"links":[]}},
+                {"tag_name":"1.0.5","name":"Devuz 1.0.5","description":"GitLab notes","_links":{"self":"https://gitlab.com/o/r/-/releases/1.0.5"},
+                 "assets":{"links":[
+                   {"name":"Devuz-1.0.5.exe","url":"https://gitlab.com/pkg/Devuz-1.0.5.exe","direct_asset_url":"https://gitlab.com/o/r/-/releases/1.0.5/downloads/Devuz-1.0.5.exe"},
+                   {"name":"SHA256SUMS-windows.txt","direct_asset_url":"https://gitlab.com/o/r/-/releases/1.0.5/downloads/SHA256SUMS-windows.txt"}
+                 ]}}
+            ]"""
+        )
+        val stable = AppUpdate.newestRelease(json, includePrereleases = false)!!
+        assertEquals("1.0.5", stable.version)
+        assertEquals("GitLab notes", stable.notes)
+        assertEquals("https://gitlab.com/o/r/-/releases/1.0.5", stable.pageUrl)
+        assertEquals("https://gitlab.com/o/r/-/releases/1.0.5/downloads/Devuz-1.0.5.exe", stable.assets["Devuz-1.0.5.exe"])
+        assertEquals("1.0.6-beta.1", AppUpdate.newestRelease(json, includePrereleases = true)?.version)
+    }
 }

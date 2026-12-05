@@ -64,7 +64,7 @@ import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.net.URI
 
-internal const val SUPPORT_VERIFY_URL = "https://github.com/devadobe11-pixel/Devuz#support"
+internal const val SUPPORT_VERIFY_URL = "https://gitlab.com/devadobe11/devuz#support"
 
 internal data class DonationAddress(val network: String, val address: String)
 
@@ -358,7 +358,7 @@ internal fun SupportSection(
         Row(verticalAlignment = Alignment.CenterVertically) {
             LabelColumn(t.verifyAddressesTitle, t.verifyAddressesHint, Modifier.weight(1f))
             Spacer(Modifier.width(16.dp))
-            SeyirButton(t.verifyOnGitHub, onVerify, icon = Icons.AutoMirrored.Rounded.OpenInNew)
+            SeyirButton(t.verifyOnGitLab, onVerify, icon = Icons.AutoMirrored.Rounded.OpenInNew)
         }
     }
 }

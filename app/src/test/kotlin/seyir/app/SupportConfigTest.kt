@@ -66,12 +66,12 @@ class SupportConfigTest {
 
     @Test
     fun `repository points to maintainer fork and support strings exist`() {
-        assertEquals("devadobe11-pixel/Devuz", UpdateService.REPOSITORY)
-        assertEquals("https://github.com/devadobe11-pixel/Devuz#support", SUPPORT_VERIFY_URL)
+        assertEquals("devadobe11/devuz", UpdateService.REPOSITORY)
+        assertEquals("https://gitlab.com/devadobe11/devuz#support", SUPPORT_VERIFY_URL)
         assertTrue(EnglishStrings.supportPill.isNotBlank())
         assertTrue(TurkishStrings.supportPill.isNotBlank())
-        assertTrue(EnglishStrings.verifyOnGitHub.isNotBlank())
-        assertTrue(TurkishStrings.verifyOnGitHub.isNotBlank())
+        assertTrue(EnglishStrings.verifyOnGitLab.isNotBlank())
+        assertTrue(TurkishStrings.verifyOnGitLab.isNotBlank())
         assertTrue(EnglishStrings.supportHint.contains("optional", ignoreCase = true))
         assertTrue(TurkishStrings.supportHint.contains("isteğe bağlı", ignoreCase = true))
     }
@@ -152,7 +152,7 @@ class SupportConfigTest {
             val copyRect = findFirstNodeBounds(settingsScene, EnglishStrings.copy)
             clickAt(settingsScene, copyRect.center, 100_000_000L)
             assertEquals(DONATION_ADDRESSES.first().address, copied)
-            val verifyRect = findFirstNodeBounds(settingsScene, EnglishStrings.verifyOnGitHub)
+            val verifyRect = findFirstNodeBounds(settingsScene, EnglishStrings.verifyOnGitLab)
             clickAt(settingsScene, verifyRect.center, 200_000_000L)
             assertEquals(1, verified)
             saveShot(settingsScene, "devuz_stage1_settings_support.png", 500_000_000L)

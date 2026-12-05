@@ -10,7 +10,7 @@ Devuz ships with **no built-in sites or media** — it runs CloudStream-compatib
 
 ## Quick start (Add CloudStream or Devuz plugins in 3 steps)
 
-1. **Download:** Grab the Windows (`Devuz-1.0.4.exe` / `Devuz-windows-x64.zip`), macOS (`Devuz-1.0.4-macos-arm64.dmg` for M1/M2/M3/M4 Apple Silicon or `Devuz-1.0.4-macos-x64.dmg` for older Intel Macs), or Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) package from [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases). **mpv is bundled** on Windows.
+1. **Download:** Grab the Windows (`Devuz-1.0.5.exe` / `Devuz-windows-x64.zip`), macOS (`Devuz-1.0.5-macos-arm64.dmg` for M1/M2/M3/M4 Apple Silicon or `Devuz-1.0.5-macos-x64.dmg` for older Intel Macs), or Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) package from [GitLab Releases](https://gitlab.com/devadobe11/devuz/-/releases). **mpv is bundled** on Windows.
 2. **Paste a repository:** On first launch (or under **Plugins → Repositories**), paste any:
    - **CloudStream / Devuz GitHub repository URL** (`https://github.com/<user>/<repo>`)
    - **Direct `repo.json` or `plugins.json` URL**
@@ -53,7 +53,7 @@ Devuz ships with **no built-in sites or media** — it runs CloudStream-compatib
 
 ## Installation
 
-Installers and portable builds are published on [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases), or you can build from [devadobe11-pixel/Devuz](https://github.com/devadobe11-pixel/Devuz) (see "Building from source" below).
+Installers and portable builds are published on [GitLab Releases](https://gitlab.com/devadobe11/devuz/-/releases), or you can build from [devadobe11/devuz](https://gitlab.com/devadobe11/devuz) (see "Building from source" below).
 
 | System | Package | Notes |
 |---|---|---|
@@ -133,9 +133,8 @@ Requirements: JDK 21 (Gradle finds or downloads it through its toolchain) and gi
 ```
 
 For the Windows packages, download the bundled mpv first with `powershell -File scripts/fetch-mpv.ps1`. Releases are
-built, signed and published locally with `pwsh scripts/release.ps1 -Version <x.y.z> -NotesFile <notes.md>`; the app
-only installs an update whose `SHA256SUMS` carries a valid `SHA256SUMS.sig` (Ed25519, base64) and whose installer
-matches its checksum. The version lives in `gradle.properties` (`seyirVersion`).
+built and published locally to GitLab Releases with `pwsh scripts/release.ps1 -Version <x.y.z> -NotesFile <notes.md>`; the app
+verifies Windows updates against `SHA256SUMS-windows.txt` (plus `SHA256SUMS.sig` when present). The version lives in `gradle.properties` (`seyirVersion`).
 
 To run the tests before every push, enable the repository hook once: `git config core.hooksPath .githooks`
 (it runs `scripts/verify.sh`; `scripts/verify.ps1` does the same on Windows).
@@ -211,7 +210,7 @@ scripts/          fetch-mpv.ps1 (downloads the mpv bundled in the Windows packag
 
 Devuz is free, open-source software (GPL-3.0). Donations are completely optional and never forced — if this build helped you, a small tip buys me a coffee and supports updates:
 
-- **Maintainer:** [`devadobe11-pixel`](https://github.com/devadobe11-pixel) (`github.com/devadobe11-pixel/Devuz`)
+- **Maintainer:** [`devadobe11`](https://gitlab.com/devadobe11) (`gitlab.com/devadobe11/devuz`)
 - **USDT (BEP-20):** `0x02fe87a21993220c9b6de6a19c6fd29c314739b3`
 - **USDT (TRC-20):** `TECtDAZ94c5yBGW2oAaUMCspRejdvkbHLZ`
 - **LTC:** `LUdxvLQvND2j6uNQZxy1dTYriVbh9GNusr`

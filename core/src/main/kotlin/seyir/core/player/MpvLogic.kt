@@ -198,6 +198,7 @@ object MpvArgs {
         "--no-input-terminal",
         "--msg-level=all=warn,cplayer=info",
         "--term-status-msg=",
+        "--sub-ass-override=strip", // üst konum etiketlerini ({\an8}) altta tutar
     )
 
     /** `--title` değerinde `$` özellik açılımı başlatır; `$$` ile kaçırılır. Çift tırnak Windows'ta sorun çıkarır. */

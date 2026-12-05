@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +51,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -183,12 +189,15 @@ fun SettingsScreen(controller: AppController) {
                         subtitleLang = it; saved = false
                     }
                     Divider()
-                    ChoiceRow(
+                    StepperRow(
                         t.subtitleSizeTitle,
                         t.subtitleSizeHint,
-                        options = subtitleSizes(t).map { (scale, label) -> scale.toString() to label },
-                        selected = subtitleSizes(t).minBy { kotlin.math.abs(it.first - s.subtitleScale) }.first.toString(),
-                    ) { value -> controller.updateSettings { it.copy(subtitleScale = value.toDouble()) } }
+                        valueLabel = formatSubtitleScale(s.subtitleScale),
+                        canDecrease = canDecreaseSubtitleScale(s.subtitleScale),
+                        canIncrease = canIncreaseSubtitleScale(s.subtitleScale),
+                        decreaseLabel = "${t.subtitleSizeTitle} -",
+                        increaseLabel = "${t.subtitleSizeTitle} +",
+                    ) { delta -> controller.updateSettings { it.copy(subtitleScale = stepSubtitleScale(it.subtitleScale, delta)) } }
                     Divider()
                     ToggleRow(
                         t.autoPlayTitle,
@@ -472,6 +481,54 @@ private fun FieldRow(
         LabelColumn(title, hint, Modifier.weight(1f), detail)
         Spacer(Modifier.width(24.dp))
         SeyirTextField(value = value, onValueChange = onChange, placeholder = placeholder, modifier = Modifier.width(340.dp), secret = secret)
+    }
+}
+
+@Composable
+private fun StepperRow(
+    title: String,
+    hint: String?,
+    valueLabel: String,
+    canDecrease: Boolean,
+    canIncrease: Boolean,
+    decreaseLabel: String,
+    increaseLabel: String,
+    onStep: (Int) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        LabelColumn(title, hint, Modifier.weight(1f))
+        Spacer(Modifier.width(24.dp))
+        Row(Modifier.width(340.dp).height(42.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            StepperButton(Icons.Rounded.Remove, decreaseLabel, canDecrease) { onStep(-1) }
+            Box(
+                Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(10.dp))
+                    .background(SeyirColors.surface)
+                    .border(1.dp, SeyirColors.hairline, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(valueLabel, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), textAlign = TextAlign.Center)
+            }
+            StepperButton(Icons.Rounded.Add, increaseLabel, canIncrease) { onStep(1) }
+        }
+    }
+}
+
+@Composable
+private fun StepperButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        Modifier.size(42.dp).clip(shape)
+            .background(if (hovered && enabled) SeyirColors.surfaceHigh else SeyirColors.surface)
+            .border(1.dp, if (hovered && enabled) SeyirColors.outline else SeyirColors.hairline, shape)
+            .focusRing(interaction, shape)
+            .hoverable(interaction)
+            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = if (enabled) SeyirColors.text else SeyirColors.textMuted.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
     }
 }
 

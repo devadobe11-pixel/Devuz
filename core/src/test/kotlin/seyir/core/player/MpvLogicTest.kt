@@ -144,6 +144,7 @@ class MpvLogicTest {
         assertTrue("--idle=no" in args)
         assertTrue("--hwdec=auto-safe" in args)
         assertTrue("--demuxer-lavf-o=extension_picky=0" in args)
+        assertTrue("--sub-ass-override=strip" in args)
         assertTrue("--title=Dizi 'Bir' \$\$x" in args)
         assertTrue("--slang=tr,tur" in args)
         assertTrue(args.indexOf("--volume=50") < args.indexOf("--"))

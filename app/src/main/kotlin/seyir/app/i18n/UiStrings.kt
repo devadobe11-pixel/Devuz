@@ -305,10 +305,6 @@ abstract class UiStrings {
     abstract val playerSubtitleSize: String
     abstract val subtitleSizeTitle: String
     abstract val subtitleSizeHint: String
-    abstract val subtitleSizeSmall: String
-    abstract val subtitleSizeNormal: String
-    abstract val subtitleSizeLarge: String
-    abstract val subtitleSizeHuge: String
     abstract val mpvPathTitle: String
     abstract val mpvPathHint: String
     abstract val automatic: String

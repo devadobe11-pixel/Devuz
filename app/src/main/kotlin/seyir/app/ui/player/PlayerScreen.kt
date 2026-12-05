@@ -48,6 +48,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
@@ -130,8 +132,11 @@ import seyir.app.i18n.UiStrings
 import seyir.app.player.EmbeddedPlayer
 import seyir.app.player.PlayerMenu
 import seyir.app.player.ThumbnailSource
+import seyir.app.ui.canDecreaseSubtitleScale
+import seyir.app.ui.canIncreaseSubtitleScale
 import seyir.app.ui.episodeCode
-import seyir.app.ui.subtitleSizes
+import seyir.app.ui.formatSubtitleScale
+import seyir.app.ui.stepSubtitleScale
 import seyir.core.Playable
 import seyir.app.ui.SeyirColors
 import seyir.app.ui.formatTime
@@ -998,13 +1003,26 @@ private fun MenuPanel(
                 Spacer(Modifier.height(6.dp))
                 MenuHeader(t.playerSubtitleSize)
                 val current = controller.settings.subtitleScale
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    subtitleSizes(t).forEachIndexed { index, (scale, label) ->
-                        SizeChip(label, index, selected = kotlin.math.abs(scale - current) < 0.01, Modifier.weight(1f)) {
-                            controls.setSubtitleScale(scale)
-                            controller.updateSettings { it.copy(subtitleScale = scale) }
-                        }
-                    }
+                fun step(delta: Int) {
+                    val next = stepSubtitleScale(current, delta)
+                    controls.setSubtitleScale(next)
+                    controller.updateSettings { it.copy(subtitleScale = next) }
+                }
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ScaleStepButton(Icons.Rounded.Remove, "${t.playerSubtitleSize} -", canDecreaseSubtitleScale(current), Modifier.weight(1f)) { step(-1) }
+                    Text(
+                        formatSubtitleScale(current),
+                        Modifier.weight(1.2f),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 1,
+                    )
+                    ScaleStepButton(Icons.Rounded.Add, "${t.playerSubtitleSize} +", canIncreaseSubtitleScale(current), Modifier.weight(1f)) { step(1) }
                 }
             }
             PlayerMenu.Sources -> {
@@ -1057,32 +1075,21 @@ private fun MenuPanel(
     }
 }
 
-/** Altyazı boyutu seçeneği: [step]'e göre büyüyen bir "A" harfi; adı ipucu ve erişilebilirlik metnidir. */
+/** Altyazı boyutu artırma/azaltma düğmesi. */
 @Composable
-private fun SizeChip(label: String, step: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun ScaleStepButton(icon: ImageVector, label: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     Box(
         modifier.clip(RoundedCornerShape(8.dp))
-            .background(
-                when {
-                    selected -> SeyirColors.accent.copy(alpha = 0.18f)
-                    hovered -> Color.White.copy(alpha = 0.08f)
-                    else -> Color.White.copy(alpha = 0.04f)
-                },
-            )
+            .background(if (hovered && enabled) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.05f))
             .hoverable(interaction)
-            .clickable(interaction, indication = null, role = Role.RadioButton, onClick = onClick)
+            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
-            .height(40.dp),
+            .height(38.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            "A",
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = (12 + step * 3).sp, fontWeight = FontWeight.SemiBold),
-            color = if (selected) SeyirColors.accent else SeyirColors.textSecondary,
-            maxLines = 1,
-        )
+        Icon(icon, null, tint = if (enabled) Color.White else Color.White.copy(alpha = 0.3f), modifier = Modifier.size(18.dp))
     }
 }
 

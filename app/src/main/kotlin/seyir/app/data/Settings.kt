@@ -33,7 +33,7 @@ data class AppSettings(
      * Linux'ta henüz denenmediği için varsayılan olarak yalnız Windows'ta açık.
      */
     val embeddedPlayer: Boolean = AppDirs.isWindows,
-    /** Altyazı boyutu çarpanı (mpv `sub-scale`): 0.8 küçük, 1.0 normal, 1.25 büyük, 1.5 çok büyük. */
+    /** Altyazı boyutu çarpanı (mpv `sub-scale`): 0.5–2.0 arası (varsayılan 1.0). */
     val subtitleScale: Double = 1.0,
     /**
      * Oynatıcı (mpv) penceresinin son boyutu, konumu, büyütülmüş ve tam ekran durumu; oynatma sırasında seyrek

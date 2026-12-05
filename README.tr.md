@@ -4,13 +4,13 @@
 
 > [fatihozpolat/seyir](https://github.com/fatihozpolat/seyir) projesinin temiz masaüstü çatalıdır; Minimalist Hunter Crimson tema, Windows çerçevesiz tam ekran (`F11`), genişletilmiş CloudStream `.cs3` uyumluluğu ve `.dex` taraması, izleme geçmişini temizleme ve isteğe bağlı destek kartı eklenmiştir.
 
-**Devuz, Windows, macOS ve Linux için eklenti tabanlı bir masaüstü medya uygulamasıdır.** CloudStream ya da Devuz eklenti depoları eklenir, kurulu bütün sağlayıcılarda birlikte gezinilip aranır; filmler, diziler ve canlı kanallar mpv'de oynatılır ya da Google TV ve Chromecast'e gönderilir.
+**Devuz, Windows için eklenti tabanlı bir masaüstü medya uygulamasıdır** *(macOS ve Linux paketleri yakında; kaynaktan derlenebilir)*. CloudStream ya da Devuz eklenti depoları eklenir, kurulu bütün sağlayıcılarda birlikte gezinilip aranır; filmler, diziler ve canlı kanallar mpv'de oynatılır ya da Google TV ve Chromecast'e gönderilir.
 
 Devuz **hiçbir hazır site ya da içerik barındırmaz** — eklediğiniz CloudStream uyumlu depoları ve `.cs3` / `.jar` eklentilerini çalıştırır.
 
 ## Hızlı başlangıç (CloudStream / Devuz eklentilerini 3 adımda ekleyin)
 
-1. **İndirin:** [GitLab Releases](https://gitlab.com/devadobe11/devuz/-/releases) sayfasından Windows (`Devuz-1.0.5.exe` / `Devuz-windows-x64.zip`), macOS (M1/M2/M3/M4 Apple Silicon için `Devuz-1.0.5-macos-arm64.dmg` veya eski Intel Mac için `Devuz-1.0.5-macos-x64.dmg`) veya Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) paketini indirin. Windows'ta **mpv içinde gelir**.
+1. **İndirin:** [GitLab Releases](https://gitlab.com/devadobe11/devuz/-/releases) sayfasından Windows (`Devuz-1.0.5.exe` / `Devuz-windows-x64.zip`) paketini indirin *(macOS ve Linux kurulumları yakında)*. Windows'ta **mpv içinde gelir**.
 2. **Depo yapıştırın:** İlk açılışta (ya da **Eklentiler → Depolar** ekranında) şunlardan birini yapıştırın:
    - **CloudStream / Devuz GitHub depo adresi** (`https://github.com/<kullanıcı>/<depo>`)
    - **Doğrudan `repo.json` veya `plugins.json` adresi**
@@ -56,10 +56,8 @@ Kurulum dosyaları ve taşınabilir paketler [GitLab Releases](https://gitlab.co
 | Sistem | Paket | Not |
 |---|---|---|
 | Windows 10/11 | `.exe` veya `.zip` (taşınabilir) | Kullanıcıya kurulur veya `Devuz-windows-x64.zip` çıkartılıp çalıştırılır. **mpv içinde gelir.** |
-| macOS (M1–M4 Apple Silicon / Intel) | `Devuz-*-macos-arm64.dmg` (M serisi) / `Devuz-*-macos-x64.dmg` (Intel) | `Devuz.app`'i Uygulamalar'a sürükleyin. `mpv` için `mpv.io`'dan `mpv.app`'i Uygulamalar'a sürükleyin veya `brew install mpv`; Gatekeeper engellerse `xattr -cr /Applications/Devuz.app` çalıştırın. |
-| Debian / Ubuntu | `.deb` | `sudo apt install ./devuz_*_amd64.deb` (mpv bağımlılık olarak bildirilir, apt kurar) |
-| Fedora | `.rpm` | `sudo dnf install ./devuz-*.x86_64.rpm` (mpv gerekir; Fedora'da RPM Fusion deposundan gelir) |
-| Diğer Linux | `devuz-linux-x64.tar.gz` | Açıp `bin/Devuz` çalıştırılabilir dosyasını başlatın. `mpv`'yi paket yöneticisinden kurun. |
+| macOS | Yakında | Şimdilik yalnızca Windows sürümleri yayımlanmaktadır (Mac üzerinde kaynaktan `.dmg` derlenebilir). |
+| Linux | Yakında | Şimdilik yalnızca Windows sürümleri yayımlanmaktadır (kaynaktan `.deb` / `.rpm` / `.tar.gz` derlenebilir). |
 
 Windows ve macOS paketleri kod imzası taşımaz: Windows'ta SmartScreen uyarısı çıkarsa **Ek bilgi → Yine de çalıştır** deyin; macOS'ta `Devuz.app`'i `/Applications` içine sürükleyip Gatekeeper "hasarlı" veya engelli uyarısı verirse `xattr -cr /Applications/Devuz.app` çalıştırın. Bu çatalda otomatik üst kaynak güncellemeleri varsayılan olarak kapalıdır.
 

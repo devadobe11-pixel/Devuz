@@ -151,12 +151,25 @@ if ($DryRun) {
     return
 }
 
+function Invoke-GitLabCurl([string[]]$CurlArgs) {
+    $base = @('-4', '--retry', '3', '--retry-delay', '2', '--fail-with-body', '-sS')
+    if ($onWindows) { $base += '--ssl-revoke-best-effort' }
+    $resp = & curl.exe @base @CurlArgs
+    # Windows Schannel'ın TLS 1.3 el sıkışması/yeniden anlaşma düşmesinde TLS 1.2 ile yeniden dene
+    for ($i = 1; $i -le 3 -and $LASTEXITCODE -in 35, 52, 56; $i++) {
+        Write-Warning "GitLab TLS/bağlantı hatası ($LASTEXITCODE); TLS 1.2 ile yeniden deneniyor ($i/3)..."
+        Start-Sleep -Seconds (2 * $i)
+        $resp = & curl.exe @base '--tlsv1.2' '--tls-max' '1.2' @CurlArgs
+    }
+    return $resp
+}
+
 $links = @()
 foreach ($assetPath in $assets) {
     $name = Split-Path -Leaf $assetPath
     $pkgUrl = "$apiBase/projects/$encodedRepo/packages/generic/devuz/$Version/$name"
     Write-Host "  Yükleniyor: $name"
-    $resp = curl.exe --fail-with-body -sS -X PUT -H "PRIVATE-TOKEN: $Token" --upload-file $assetPath $pkgUrl
+    $resp = Invoke-GitLabCurl @('-X', 'PUT', '-H', "PRIVATE-TOKEN: $Token", '--upload-file', $assetPath, $pkgUrl)
     if ($LASTEXITCODE -ne 0) { throw "Generic package yükleme ($name) başarısız ($LASTEXITCODE): $resp" }
     $links += @{
         name              = $name
@@ -178,7 +191,7 @@ $payload = @{
 $payloadFile = Join-Path $dist 'gitlab-release.json'
 [System.IO.File]::WriteAllText($payloadFile, $payload, $utf8NoBom)
 try {
-    $relResp = curl.exe --fail-with-body -sS -X POST -H "PRIVATE-TOKEN: $Token" -H 'Content-Type: application/json' --data-binary "@$payloadFile" "$apiBase/projects/$encodedRepo/releases"
+    $relResp = Invoke-GitLabCurl @('-X', 'POST', '-H', "PRIVATE-TOKEN: $Token", '-H', 'Content-Type: application/json', '--data-binary', "@$payloadFile", "$apiBase/projects/$encodedRepo/releases")
     if ($LASTEXITCODE -ne 0) { throw "GitLab release oluşturma başarısız ($LASTEXITCODE): $relResp" }
 } finally {
     Remove-Item $payloadFile -Force -ErrorAction SilentlyContinue

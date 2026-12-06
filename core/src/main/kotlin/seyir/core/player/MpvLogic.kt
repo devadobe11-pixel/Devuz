@@ -150,14 +150,23 @@ object SubtitlePlanner {
     private val twoLetter = mapOf(
         "tur" to "tr", "eng" to "en", "ger" to "de", "deu" to "de", "fre" to "fr", "fra" to "fr",
         "spa" to "es", "rus" to "ru", "ara" to "ar", "ita" to "it", "por" to "pt", "jpn" to "ja",
-        "kor" to "ko", "chi" to "zh", "zho" to "zh",
+        "kor" to "ko", "chi" to "zh", "zho" to "zh", "hin" to "hi", "ben" to "bn", "tam" to "ta",
+        "tel" to "te", "urd" to "ur",
     )
 
-    /** "tur", "TR", "tr-TR", "pt_BR" → "tr", "tr", "tr", "pt". */
+    private val wordAliases = mapOf(
+        "turkish" to "tr", "türkçe" to "tr", "english" to "en", "german" to "de", "french" to "fr",
+        "spanish" to "es", "russian" to "ru", "arabic" to "ar", "italian" to "it", "portuguese" to "pt",
+        "japanese" to "ja", "korean" to "ko", "chinese" to "zh", "hindi" to "hi",
+    )
+
+    fun isOff(lang: String?): Boolean = lang?.trim()?.lowercase(Locale.ROOT) in setOf("off", "none", "no")
+
+    /** "tur", "TR", "tr-TR", "pt_BR", "English" → "tr", "tr", "tr", "pt", "en". */
     fun normalizeLang(lang: String?): String? {
-        val base = lang?.trim()?.lowercase(Locale.ROOT)?.split('-', '_')?.firstOrNull()?.takeIf { it.isNotEmpty() }
+        val base = lang?.trim()?.lowercase(Locale.ROOT)?.split('-', '_', ' ')?.firstOrNull()?.takeIf { it.isNotEmpty() }
             ?: return null
-        return twoLetter[base] ?: base
+        return twoLetter[base] ?: wordAliases[base] ?: base
     }
 
     /** İki harfli kodun kendisi ve bilinen üç harfli karşılıkları: "tr" → ["tr", "tur"]. */
@@ -168,8 +177,9 @@ object SubtitlePlanner {
      * Tercih edilen dilde olan ilk altyazı seçilir; yoksa ilk altyazı. Seçilen başa alınır ve
      * `select` ile eklenir; diğerleri `auto` ile (yalnızca menüye) eklenir.
      */
-    fun plan(tracks: List<SubtitleTrack>, preferredLang: String?): List<Item> {
+    fun plan(tracks: List<SubtitleTrack>, preferredLang: String?, enabled: Boolean = true): List<Item> {
         if (tracks.isEmpty()) return emptyList()
+        if (!enabled || isOff(preferredLang)) return tracks.map { Item(it, select = false) }
         val wanted = normalizeLang(preferredLang)
         val chosen = if (wanted != null) tracks.indexOfFirst { normalizeLang(it.lang) == wanted } else -1
         val selectedIndex = if (chosen >= 0) chosen else 0
@@ -266,14 +276,21 @@ object MpvArgs {
             "--idle=no",
         )
         args += SAFE_DEFAULTS
-        val wanted = SubtitlePlanner.normalizeLang(request.preferredSubtitleLang)
-        if (wanted != null) {
-            // Gömülü altyazı parçaları için dil tercihi (iki ve üç harfli kod)
-            args += "--slang=" + SubtitlePlanner.codesFor(wanted).joinToString(",")
+        if (!request.subtitlesEnabled || SubtitlePlanner.isOff(request.preferredSubtitleLang)) {
+            args += "--sid=no"
+        } else {
+            val wanted = SubtitlePlanner.normalizeLang(request.preferredSubtitleLang)
+            if (wanted != null) {
+                // Gömülü altyazı parçaları için dil tercihi (iki ve üç harfli kod)
+                args += "--slang=" + SubtitlePlanner.codesFor(wanted).joinToString(",")
+            }
+            // Yerel aktarıcı altyazıları zaten UTF-8'e çevirir; bu, mpv'nin kendi açtığı harici altyazılar için
+            // yedektir (önce UTF-8 denenir, geçersizse bu kod sayfası kullanılır)
+            codepageFor(wanted)?.let { args += "--sub-codepage=$it" }
         }
-        // Yerel aktarıcı altyazıları zaten UTF-8'e çevirir; bu, mpv'nin kendi açtığı harici altyazılar için
-        // yedektir (önce UTF-8 denenir, geçersizse bu kod sayfası kullanılır)
-        codepageFor(wanted)?.let { args += "--sub-codepage=$it" }
+        SubtitlePlanner.normalizeLang(request.preferredAudioLang)?.let { audioWanted ->
+            args += "--alang=" + SubtitlePlanner.codesFor(audioWanted).joinToString(",")
+        }
         for (audio in request.audioFiles) args += "--audio-file=$audio"
         val embed = request.embed
         if (embed != null) {

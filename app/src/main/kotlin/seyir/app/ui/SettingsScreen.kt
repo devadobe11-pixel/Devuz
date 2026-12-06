@@ -87,12 +87,11 @@ fun SettingsScreen(controller: AppController) {
     var proxy by remember { mutableStateOf(s.proxy) }
     var mpvPath by remember { mutableStateOf(s.mpvPath) }
     var browserPath by remember { mutableStateOf(s.browserPath) }
-    var subtitleLang by remember { mutableStateOf(s.subtitleLang) }
     var castAddress by remember { mutableStateOf(s.castAddress) }
     var githubToken by remember { mutableStateOf(s.githubToken) }
     var tmdbApiKey by remember { mutableStateOf(s.tmdbApiKey) }
     var saved by remember { mutableStateOf(false) }
-    val dirty = proxy != s.proxy || mpvPath != s.mpvPath || browserPath != s.browserPath || subtitleLang != s.subtitleLang ||
+    val dirty = proxy != s.proxy || mpvPath != s.mpvPath || browserPath != s.browserPath ||
         castAddress != s.castAddress || githubToken != s.githubToken || tmdbApiKey != s.tmdbApiKey
 
     fun save() {
@@ -101,7 +100,6 @@ fun SettingsScreen(controller: AppController) {
                 proxy = proxy.trim(),
                 mpvPath = mpvPath.trim(),
                 browserPath = browserPath.trim(),
-                subtitleLang = subtitleLang.trim().ifBlank { "tr" },
                 castAddress = castAddress.trim(),
                 githubToken = githubToken.trim(),
                 tmdbApiKey = tmdbApiKey.trim(),
@@ -185,9 +183,19 @@ fun SettingsScreen(controller: AppController) {
                         ) { on -> controller.updateSettings { it.copy(playerUi = on) } }
                     }
                     Divider()
-                    FieldRow(t.subtitleLangTitle, t.subtitleLangHint, subtitleLang) {
-                        subtitleLang = it; saved = false
-                    }
+                    ChoiceRow(
+                        t.audioLangTitle,
+                        t.audioLangHint,
+                        options = languageOptions(t.serverDefaultOption, includeOff = false, offLabel = t.subtitlesOffOption, current = s.audioLang),
+                        selected = s.audioLang,
+                    ) { value -> controller.updateSettings { it.copy(audioLang = value) } }
+                    Divider()
+                    ChoiceRow(
+                        t.subtitleLangTitle,
+                        t.subtitleLangHint,
+                        options = languageOptions(t.serverDefaultOption, includeOff = true, offLabel = t.subtitlesOffOption, current = s.subtitleLang),
+                        selected = s.subtitleLang,
+                    ) { value -> controller.updateSettings { it.copy(subtitleLang = value) } }
                     Divider()
                     StepperRow(
                         t.subtitleSizeTitle,
@@ -320,6 +328,30 @@ fun SettingsScreen(controller: AppController) {
                 }
 
                 Section(t.sectionData) {
+                    var backupStatus by remember { mutableStateOf<String?>(null) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LabelColumn(t.backupTitle, backupStatus ?: t.backupHint, Modifier.weight(1f))
+                        Spacer(Modifier.width(12.dp))
+                        SeyirButton(t.backupExport, {
+                            pickBackupFile(save = true)?.let { file ->
+                                runCatching { controller.library.exportBackup(file) }
+                                    .onSuccess { backupStatus = t.backupExported(file.name) }
+                                    .onFailure { backupStatus = t.backupFailed(it.message ?: it::class.simpleName.orEmpty()) }
+                            }
+                        }, kind = ButtonKind.Secondary)
+                        Spacer(Modifier.width(8.dp))
+                        SeyirButton(t.backupImport, {
+                            pickBackupFile(save = false)?.let { file ->
+                                runCatching { controller.library.importBackup(file) }
+                                    .onSuccess { (h, b) ->
+                                        controller.libraryChanged()
+                                        backupStatus = t.backupImported(h, b)
+                                    }
+                                    .onFailure { backupStatus = t.backupFailed(it.message ?: it::class.simpleName.orEmpty()) }
+                            }
+                        }, kind = ButtonKind.Secondary)
+                    }
+                    Divider()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         LabelColumn(t.dataFolder, AppDirs.data.absolutePath, Modifier.weight(1f))
                         Spacer(Modifier.width(16.dp))
@@ -587,4 +619,41 @@ private fun ChoiceRow(
             }
         }
     }
+}
+
+private fun languageOptions(
+    defaultLabel: String,
+    includeOff: Boolean,
+    offLabel: String,
+    current: String,
+): List<Pair<String, String>> {
+    val base = buildList {
+        add("" to defaultLabel)
+        if (includeOff) add("off" to offLabel)
+        add("en" to "English (en)")
+        add("hi" to "Hindi (hi)")
+        add("tr" to "Türkçe (tr)")
+        add("ja" to "Japanese (ja)")
+        add("ko" to "Korean (ko)")
+        add("es" to "Español (es)")
+        add("fr" to "Français (fr)")
+        add("de" to "Deutsch (de)")
+        add("ar" to "العربية (ar)")
+    }
+    return if (current.isNotBlank() && base.none { it.first == current }) {
+        base + (current to current)
+    } else {
+        base
+    }
+}
+
+private fun pickBackupFile(save: Boolean): java.io.File? {
+    val mode = if (save) java.awt.FileDialog.SAVE else java.awt.FileDialog.LOAD
+    val dialog = java.awt.FileDialog(null as java.awt.Frame?, if (save) "Export Devuz backup" else "Restore Devuz backup", mode)
+    if (save) dialog.file = "devuz-backup.json"
+    dialog.setFilenameFilter { _, name -> name.endsWith(".json", ignoreCase = true) }
+    dialog.isVisible = true
+    val fileName = dialog.file ?: return null
+    val resolvedName = if (save && !fileName.endsWith(".json", ignoreCase = true)) "$fileName.json" else fileName
+    return java.io.File(dialog.directory, resolvedName)
 }

@@ -17,6 +17,8 @@ abstract class UiStrings {
     abstract val navPlugins: String
     abstract val navSettings: String
     abstract val navDownloads: String
+    abstract val navWatchParty: String
+    abstract val navGuide: String
     abstract val navLibrary: String
     abstract val continueWatching: String
     abstract val navContinue: String
@@ -423,4 +425,74 @@ abstract class UiStrings {
     abstract fun removeFailingBody(names: String): String
     abstract val remove: String
     abstract fun pluginsRemovedCount(n: Int): String
+
+    // ---- Birlikte İzle (Watch Party) ----
+    abstract val watchPartyTitle: String
+    abstract val watchPartySubtitle: String
+    abstract val watchPartyGuideTitle: String
+    abstract val watchPartyGuideBody: String
+    abstract val watchPartyDontShowAgain: String
+    abstract val watchPartyGotIt: String
+    abstract val watchPartyHelp: String
+    abstract val watchPartyNickname: String
+    abstract val watchPartyNicknameHint: String
+    abstract val watchPartyServerUrl: String
+    abstract val watchPartyCreate: String
+    abstract val watchPartyCreateNeedMovie: String
+    abstract val watchPartyJoin: String
+    abstract val watchPartyCodeHint: String
+    abstract val watchPartyCodeInvalid: String
+    abstract val watchPartyEnd: String
+    abstract val watchPartyLeave: String
+    abstract val watchPartyCopyCode: String
+    abstract val watchPartyCopied: String
+    abstract fun watchPartyMembersTitle(count: Int, max: Int): String
+    abstract val watchPartyWaitingFriend: String
+    abstract val watchPartyHostBadge: String
+    abstract val watchPartyHostOnlyNotice: String
+    abstract val watchPartyHostEnded: String
+    abstract val watchPartyConnecting: String
+    abstract val watchPartyChat: String
+    abstract val watchPartyChatPlaceholder: String
+    abstract val watchPartySend: String
+    abstract val watchPartyRetryJoin: String
+    abstract val watchPartyInstallTitle: String
+    abstract fun watchPartyInstallBody(plugin: String, repo: String): String
+    abstract val watchPartyInstallConfirm: String
+    abstract val watchPartyOpenPlayer: String
+    abstract fun watchPartyMemberJoined(name: String, count: Int, max: Int): String
+    abstract fun watchPartyMemberLeft(name: String, count: Int, max: Int): String
+
+    // ---- Oynatma tercihleri ve yedekleme ----
+    abstract val audioLangTitle: String
+    abstract val audioLangHint: String
+    abstract val serverDefaultOption: String
+    abstract val subtitlesOffOption: String
+    abstract val subtitleTimingTitle: String
+    abstract val playerSubtitlesOnNotice: String
+    abstract val playerSubtitlesOffNotice: String
+    abstract val backupTitle: String
+    abstract val backupHint: String
+    abstract val backupExport: String
+    abstract val backupImport: String
+    abstract fun backupExported(fileName: String): String
+    abstract fun backupImported(historyCount: Int, bookmarkCount: Int): String
+    abstract fun backupFailed(reason: String): String
+    abstract val watchPartyFollowHost: String
+
+    // ---- Devuz Kullanım Kılavuzu (How to use Devuz) ----
+    abstract val guideTitle: String
+    abstract val guideSubtitle: String
+    abstract val guideReposTitle: String
+    abstract val guideReposBody: String
+    abstract val guidePlaybackTitle: String
+    abstract val guidePlaybackBody: String
+    abstract val guidePartyTitle: String
+    abstract val guidePartyBody: String
+    abstract val guideShortcutsTitle: String
+    abstract val guideShortcutsBody: String
+    abstract val guideAdvancedTitle: String
+    abstract val guideAdvancedBody: String
+    abstract fun whatsNewTitle(version: String): String
+    abstract fun whatsNewBody(version: String): String?
 }

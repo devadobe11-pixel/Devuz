@@ -12,6 +12,8 @@ object EnglishStrings : UiStrings() {
     override val navPlugins = "Plugins"
     override val navSettings = "Settings"
     override val navDownloads = "Downloads"
+    override val navWatchParty = "Watch Party"
+    override val navGuide = "How to use"
     override val navLibrary = "My list"
     override val continueWatching = "Continue watching"
     override val navContinue = "Continue"
@@ -316,8 +318,8 @@ object EnglishStrings : UiStrings() {
     override val mpvPathTitle = "mpv path"
     override val mpvPathHint = "If left empty, the bundled or system-installed mpv is used."
     override val automatic = "Automatic"
-    override val subtitleLangTitle = "Subtitle language"
-    override val subtitleLangHint = "Language code of the subtitle to pick automatically (tr, en…)."
+    override val subtitleLangTitle = "Default subtitle language"
+    override val subtitleLangHint = "Used for fresh launches unless unavailable on the server (falls back to server default). Continue Watching remembers each series."
     override val autoPlayTitle = "Play the best source automatically"
     override val autoPlayHint = "Opens the highest-quality link without waiting for the whole source list."
     override val autoplayNextTitle = "Play the next episode automatically"
@@ -433,4 +435,117 @@ object EnglishStrings : UiStrings() {
         "These plugins failed the test and will be removed: $names. You can reinstall them from a repository at any time."
     override val remove = "Remove"
     override fun pluginsRemovedCount(n: Int) = "$n ${if (n == 1) "plugin" else "plugins"} removed"
+
+    // ---- Watch Party ----
+    override val watchPartyTitle = "Watch Party"
+    override val watchPartySubtitle = "Watch together with 2 to 4 people in sync with live text chat and emoji reactions."
+    override val watchPartyGuideTitle = "How Watch Party works"
+    override val watchPartyGuideBody =
+        "1. Host starts a movie on a plugin first, then clicks Create Room to get a 6-character code.\n" +
+        "2. Friends (up to 3 participants, max 4 total) open Watch Party and paste the code.\n" +
+        "3. Missing plugins install automatically (or after 1-click confirmation for new repositories).\n" +
+        "4. Only the host can seek, play/pause, switch episodes, or change subtitle tracks. Switching servers never ends the party — it only ends when the host clicks End Party.\n" +
+        "5. Everyone can chat and send emoji reactions inside the player."
+    override val watchPartyDontShowAgain = "Don't show this again"
+    override val watchPartyGotIt = "Got it"
+    override val watchPartyHelp = "Instructions"
+    override val watchPartyNickname = "Nickname"
+    override val watchPartyNicknameHint = "Shown in room list and chat"
+    override val watchPartyServerUrl = "Server URL"
+    override val watchPartyCreate = "Create room"
+    override val watchPartyCreateNeedMovie = "Start playing a movie on a plugin first to create a Watch Party."
+    override val watchPartyJoin = "Join room"
+    override val watchPartyCodeHint = "Enter 6-character room code (e.g. K7M-49P)"
+    override val watchPartyCodeInvalid = "Enter a valid 6-character room code."
+    override val watchPartyEnd = "End party"
+    override val watchPartyLeave = "Leave party"
+    override val watchPartyCopyCode = "Copy code"
+    override val watchPartyCopied = "Copied"
+    override fun watchPartyMembersTitle(count: Int, max: Int) = "People in room ($count/$max)"
+    override val watchPartyWaitingFriend = "Waiting for at least 1 friend to join (min 2, max 4)."
+    override val watchPartyHostBadge = "Host"
+    override val watchPartyHostOnlyNotice = "Host controls playback"
+    override val watchPartyHostEnded = "Host ended the Watch Party."
+    override val watchPartyConnecting = "Connecting to Watch Party…"
+    override val watchPartyChat = "Chat"
+    override val watchPartyChatPlaceholder = "Write a message…"
+    override val watchPartySend = "Send"
+    override val watchPartyRetryJoin = "Retry stream"
+    override val watchPartyInstallTitle = "Install host's plugin?"
+    override fun watchPartyInstallBody(plugin: String, repo: String) =
+        "The host is watching via \"$plugin\" from repository:\n$repo\n\nPlugins run code on this computer. Install it and join the Watch Party?"
+    override val watchPartyInstallConfirm = "Install & Join"
+    override val watchPartyOpenPlayer = "Open player"
+    override fun watchPartyMemberJoined(name: String, count: Int, max: Int) = "$name joined ($count/$max)"
+    override fun watchPartyMemberLeft(name: String, count: Int, max: Int) = "$name left ($count/$max)"
+
+    // ---- Playback preferences & backup ----
+    override val audioLangTitle = "Default audio language"
+    override val audioLangHint = "Used for fresh launches unless unavailable on the server (falls back to server default). Continue Watching remembers your choice per series."
+    override val serverDefaultOption = "Server default"
+    override val subtitlesOffOption = "Off"
+    override val subtitleTimingTitle = "Timing"
+    override val playerSubtitlesOnNotice = "Subtitles: On"
+    override val playerSubtitlesOffNotice = "Subtitles: Off"
+    override val backupTitle = "Watch progress backup"
+    override val backupHint = "Export or restore watch history, bookmarks, and per-series subtitle/audio preferences. Updates already preserve %APPDATA%."
+    override val backupExport = "Export backup"
+    override val backupImport = "Restore backup"
+    override fun backupExported(fileName: String) = "Backup saved to $fileName"
+    override fun backupImported(historyCount: Int, bookmarkCount: Int) = "Restored $historyCount watch entries and $bookmarkCount bookmarks."
+    override fun backupFailed(reason: String) = "Backup failed: $reason"
+    override val watchPartyFollowHost = "Follow host audio & subtitles"
+
+    // ---- How to use Devuz ----
+    override val guideTitle = "How to use Devuz"
+    override val guideSubtitle = "Quick setup, Watch Party controls, keyboard shortcuts, and power-user tools."
+    override val guideReposTitle = "1. Adding Repositories & Plugins"
+    override val guideReposBody =
+        "• Open Plugins (puzzle icon) → Repositories tab.\n" +
+        "• Paste a plugin repository URL (plugins.json) and click Add. Pick the plugins you want and install.\n" +
+        "• Use the Provider dropdown at the top-right of Home to switch which installed plugin powers your Home feed, or use Search to search across all enabled plugins at once.\n" +
+        "• Note: plugins run code on your computer — only add repositories you trust."
+    override val guidePlaybackTitle = "2. Watching, Servers & Languages"
+    override val guidePlaybackBody =
+        "• Clicking Play tries the best available link automatically; click the Sources (server) button in the player anytime to switch mirrors or HLS resolution (4K/1080p/720p).\n" +
+        "• Settings → Player lets you set a Global Default Audio & Subtitle language (or Subtitles Off) for fresh launches. If a server doesn't have your preset, Devuz falls back to the server's default.\n" +
+        "• Continue Watching (Home row & Continue tab) remembers the exact audio track, subtitle track/on-off state, and subtitle timing you picked per series."
+    override val guidePartyTitle = "3. Watch Party (2–4 People)"
+    override val guidePartyBody =
+        "• Host: start a movie on a plugin first, then click Watch Party (top bar inside player or Watch Party tab) → Create room to copy the 6-character code.\n" +
+        "• Friends (up to 3 participants, 4 total): open Watch Party → enter code → Join room. Missing plugins install automatically (or via 1-click confirm for unfamiliar repos).\n" +
+        "• Controls: Only the host can seek, play/pause, change speed, or switch episodes. Switching servers or closing the player never ends the party — it stays live until the host clicks End Party (participants can Leave anytime).\n" +
+        "• Audio & Subtitles in Party: Participants automatically match the host's audio and subtitles (including mid-movie switches), or can pick their own language/subtitles anytime via the player menus (or C / V) and snap back using \"Follow host\"."
+    override val guideShortcutsTitle = "4. Keyboard Shortcuts"
+    override val guideShortcutsBody =
+        "App Navigation:\n" +
+        "• Ctrl + F  or  / : Focus Search\n" +
+        "• Alt + Left  or  Esc : Go back\n" +
+        "• F11 : Toggle window fullscreen\n\n" +
+        "Inside Movie Player:\n" +
+        "• Space / K : Play / Pause (Host only in Party)\n" +
+        "• Left / Right : Seek ±5s  ·  J / L : Seek ±10s (Host only in Party)\n" +
+        "• Up / Down : Volume  ·  M : Mute  ·  Scroll wheel : Volume\n" +
+        "• N / Shift + N : Next / Previous episode (Host only in Party)\n" +
+        "• Z / X : Subtitle timing -0.5s / +0.5s\n" +
+        "• C : Toggle subtitles On / Off\n" +
+        "• V : Cycle audio tracks\n" +
+        "• F / F11 : Player fullscreen  ·  Esc : Close menu / exit fullscreen / close player"
+    override val guideAdvancedTitle = "5. Advanced Users & Backups"
+    override val guideAdvancedBody =
+        "• Backups before updating: Settings → Data → Export backup saves your full watch history, bookmarks, and per-series preferences to devuz-backup.json (app updates already preserve %APPDATA%\\Seyir\\library.json). Restore backup merges safely without erasing newer progress.\n" +
+        "• Network & Cloudflare bypass: Settings → Network lets you toggle TLS fragmentation and DNS over HTTPS (Cloudflare/Google); Settings → Cloudflare lets you configure browser challenge solving or a custom proxy.\n" +
+        "• Metadata & Custom mpv: Add an optional TMDB API key in Settings → Metadata for richer posters/overviews; point Devuz at a custom mpv executable or pass extra flags via SEYIR_MPV_ARGS.\n" +
+        "• Troubleshooting: Switch Log detail to Verbose in Settings → Application and open seyir.log via Open log folder."
+    override fun whatsNewTitle(version: String) = "What's new in Devuz $version"
+    override fun whatsNewBody(version: String): String? = when (version.substringBefore('-')) {
+        "1.0.8" ->
+            "• Watch Party (2–4 people): create/join rooms with 6-character codes, auto-install missing plugins, live text chat, quick <1s emoji reactions, and host-synced audio & subtitles (with freedom for friends to switch tracks anytime).\n" +
+            "• Global Audio & Subtitle Presets: set default audio/subtitle languages (or Subtitles Off) in Settings → Player.\n" +
+            "• Continue Watching Memory: remembers your exact audio, subtitle track/on-off state, and subtitle timing per series when launched from Continue Watching.\n" +
+            "• Player Shortcuts & Timing: Z / X adjusts subtitle timing (±0.5s), C toggles subtitles, and V cycles audio tracks.\n" +
+            "• Watch Progress Backup: Export and Restore your history, bookmarks, and preferences in Settings → Data.\n" +
+            "• How to use Devuz: new step-by-step guide tab above Settings."
+        else -> null
+    }
 }

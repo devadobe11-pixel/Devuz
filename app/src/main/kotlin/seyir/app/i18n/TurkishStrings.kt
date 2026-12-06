@@ -12,6 +12,8 @@ object TurkishStrings : UiStrings() {
     override val navPlugins = "Eklentiler"
     override val navSettings = "Ayarlar"
     override val navDownloads = "İndirilenler"
+    override val navWatchParty = "Birlikte İzle"
+    override val navGuide = "Kılavuz"
     override val navLibrary = "Listem"
     override val continueWatching = "Devam et"
     override val navContinue = "Devam et"
@@ -316,8 +318,8 @@ object TurkishStrings : UiStrings() {
     override val mpvPathTitle = "mpv yolu"
     override val mpvPathHint = "Boş bırakılırsa paketle gelen ya da sistemde kurulu mpv kullanılır."
     override val automatic = "Otomatik"
-    override val subtitleLangTitle = "Altyazı dili"
-    override val subtitleLangHint = "Otomatik seçilecek altyazının dil kodu (tr, en…)."
+    override val subtitleLangTitle = "Varsayılan altyazı dili"
+    override val subtitleLangHint = "Yeni başlatmalarda uygulanır; sunucuda yoksa sunucunun varsayılanı açılır. Devam Et dizilere göre seçiminizi hatırlar."
     override val autoPlayTitle = "En iyi kaynağı kendiliğinden oynat"
     override val autoPlayHint = "Kaynak listesi beklenmeden en yüksek kaliteli bağlantı açılır."
     override val autoplayNextTitle = "Sıradaki bölümü kendiliğinden aç"
@@ -433,4 +435,117 @@ object TurkishStrings : UiStrings() {
         "Sınamada çalışmayan şu eklentiler kaldırılacak: $names. İstediğiniz zaman depodan yeniden kurabilirsiniz."
     override val remove = "Kaldır"
     override fun pluginsRemovedCount(n: Int) = "$n eklenti kaldırıldı"
+
+    // ---- Birlikte İzle ----
+    override val watchPartyTitle = "Birlikte İzle"
+    override val watchPartySubtitle = "2 ila 4 kişiyle aynı anda eşzamanlı izleyin, sohbet edin ve tepki gönderin."
+    override val watchPartyGuideTitle = "Birlikte İzle nasıl kullanılır?"
+    override val watchPartyGuideBody =
+        "1. Kurucu önce bir eklentiden filmi başlatır, ardından Oda Oluştur diyerek 6 haneli kodu alır.\n" +
+        "2. Arkadaşlar (en fazla 3 katılımcı, toplam 4 kişi) Birlikte İzle sekmesinden kodu girer.\n" +
+        "3. Eksik eklentiler otomatik (bilinmeyen depolar tek tık onayıyla) kurulur.\n" +
+        "4. Sarma, duraklatma, bölüm ve altyazı dilini yalnız kurucu yönetir. Kaynak/sunucu değişimi odayı kapatmaz; oda yalnız kurucu Partiyi Bitir dediğinde kapanır.\n" +
+        "5. Oynatıcı içinden herkes mesaj yazabilir ve emoji tepkisi gönderebilir."
+    override val watchPartyDontShowAgain = "Bir daha gösterme"
+    override val watchPartyGotIt = "Anladım"
+    override val watchPartyHelp = "Kullanım kılavuzu"
+    override val watchPartyNickname = "Takma ad"
+    override val watchPartyNicknameHint = "Oda listesinde ve sohbette görünür"
+    override val watchPartyServerUrl = "Sunucu adresi"
+    override val watchPartyCreate = "Oda oluştur"
+    override val watchPartyCreateNeedMovie = "Oda oluşturmak için önce bir eklentiden film başlatın."
+    override val watchPartyJoin = "Odaya katıl"
+    override val watchPartyCodeHint = "6 haneli oda kodunu girin (ör. K7M-49P)"
+    override val watchPartyCodeInvalid = "Geçerli 6 haneli bir oda kodu girin."
+    override val watchPartyEnd = "Partiyi bitir"
+    override val watchPartyLeave = "Partiden ayrıl"
+    override val watchPartyCopyCode = "Kodu kopyala"
+    override val watchPartyCopied = "Kopyalandı"
+    override fun watchPartyMembersTitle(count: Int, max: Int) = "Odadakiler ($count/$max)"
+    override val watchPartyWaitingFriend = "En az 1 arkadaşın katılması bekleniyor (en az 2, en fazla 4 kişi)."
+    override val watchPartyHostBadge = "Kurucu"
+    override val watchPartyHostOnlyNotice = "Oynatma kurucuda"
+    override val watchPartyHostEnded = "Kurucu Birlikte İzle partisini sonlandırdı."
+    override val watchPartyConnecting = "Birlikte İzle odasına bağlanılıyor…"
+    override val watchPartyChat = "Sohbet"
+    override val watchPartyChatPlaceholder = "Mesaj yaz…"
+    override val watchPartySend = "Gönder"
+    override val watchPartyRetryJoin = "Yayını yeniden dene"
+    override val watchPartyInstallTitle = "Kurucunun eklentisi kurulsun mu?"
+    override fun watchPartyInstallBody(plugin: String, repo: String) =
+        "Kurucu şu depodaki \"$plugin\" eklentisiyle izliyor:\n$repo\n\nEklentiler bu bilgisayarda kod çalıştırır. Kurup Birlikte İzle'ye katılmak istiyor musunuz?"
+    override val watchPartyInstallConfirm = "Kur ve katıl"
+    override val watchPartyOpenPlayer = "Oynatıcıyı aç"
+    override fun watchPartyMemberJoined(name: String, count: Int, max: Int) = "$name katıldı ($count/$max)"
+    override fun watchPartyMemberLeft(name: String, count: Int, max: Int) = "$name ayrıldı ($count/$max)"
+
+    // ---- Oynatma tercihleri ve yedekleme ----
+    override val audioLangTitle = "Varsayılan ses dili"
+    override val audioLangHint = "Yeni başlatmalarda uygulanır; sunucuda yoksa sunucu varsayılanı açılır. Devam Et diziye özel seçiminizi hatırlar."
+    override val serverDefaultOption = "Sunucu varsayılanı"
+    override val subtitlesOffOption = "Kapalı"
+    override val subtitleTimingTitle = "Zamanlama"
+    override val playerSubtitlesOnNotice = "Altyazı: Açık"
+    override val playerSubtitlesOffNotice = "Altyazı: Kapalı"
+    override val backupTitle = "İzleme geçmişi yedeği"
+    override val backupHint = "İzleme geçmişi, listem ve diziye özel ses/altyazı tercihlerini dışa aktarın veya geri yükleyin. Güncellemeler verileri korur."
+    override val backupExport = "Yedeği dışa aktar"
+    override val backupImport = "Yedekten geri yükle"
+    override fun backupExported(fileName: String) = "Yedek kaydedildi: $fileName"
+    override fun backupImported(historyCount: Int, bookmarkCount: Int) = "$historyCount izleme kaydı ve $bookmarkCount yer imi geri yüklendi."
+    override fun backupFailed(reason: String) = "Yedekleme başarısız: $reason"
+    override val watchPartyFollowHost = "Kurucunun ses ve altyazısını izle"
+
+    // ---- Devuz Kullanım Kılavuzu ----
+    override val guideTitle = "Devuz Nasıl Kullanılır"
+    override val guideSubtitle = "Hızlı kurulum, Birlikte İzle kontrolleri, klavye kısayolları ve gelişmiş ipuçları."
+    override val guideReposTitle = "1. Depo ve Eklenti Ekleme"
+    override val guideReposBody =
+        "• Sol menüden Eklentiler → Depolar sekmesine girin.\n" +
+        "• Bir eklenti deposu adresi (plugins.json) yapıştırıp Ekle'ye basın ve istediğiniz eklentileri kurun.\n" +
+        "• Ana sayfanın sağ üstündeki Sağlayıcı menüsünden ana akışı değiştirebilir veya Ara sekmesinden tüm etkin eklentilerde aynı anda arayabilirsiniz.\n" +
+        "• Not: Eklentiler bilgisayarınızda kod çalıştırır; yalnız güvendiğiniz depoları ekleyin."
+    override val guidePlaybackTitle = "2. İzleme, Sunucu Seçimi ve Diller"
+    override val guidePlaybackBody =
+        "• Oynat'a bastığınızda en iyi kaynak otomatik açılır; oynatıcıdaki Kaynaklar simgesinden istediğiniz zaman sunucuyu veya HLS kalitesini (4K/1080p/720p) değiştirebilirsiniz.\n" +
+        "• Ayarlar → Oynatıcı bölümünden yeni başlatmalar için Varsayılan Ses ve Altyazı Dili (veya Kapalı) seçebilirsiniz. Sunucuda o dil yoksa sunucunun varsayılanı açılır.\n" +
+        "• Devam Et (Ana sayfa satırı ve Devam et sekmesi), her dizi için son seçtiğiniz ses, altyazı açık/kapalı durumu ve zamanlama kaymasını hatırlar."
+    override val guidePartyTitle = "3. Birlikte İzle (2–4 Kişi)"
+    override val guidePartyBody =
+        "• Kurucu: Önce bir eklentiden filmi başlatır, ardından oynatıcıdaki veya Birlikte İzle sekmesindeki Oda Oluştur ile 6 haneli kodu alır.\n" +
+        "• Arkadaşlar (en fazla 3 katılımcı, toplam 4 kişi): Birlikte İzle → kodu girip katılır. Eksik eklentiler otomatik (yeni depolarda tek tık onayıyla) kurulur.\n" +
+        "• Kurallar: Sarma, duraklatma, hız ve bölüm geçişi yalnız kurucudadır. Sunucu değiştirmek veya oynatıcıyı kapatmak partiyi bitirmez; parti yalnız kurucu Partiyi Bitir deyince kapanır (katılımcılar istediği an ayrılabilir).\n" +
+        "• Ses ve Altyazı: Katılımcılar varsayılan olarak kurucunun ses ve altyazısını (film içi değişiklikler dahil) takip eder; isterse C / V veya menüden kendi dilini seçebilir ve \"Kurucuyu izle\" ile yeniden eşleşebilir."
+    override val guideShortcutsTitle = "4. Klavye Kısayolları"
+    override val guideShortcutsBody =
+        "Uygulama Geneli:\n" +
+        "• Ctrl + F  veya  / : Arama kutusuna odaklan\n" +
+        "• Alt + Sol  veya  Esc : Geri dön\n" +
+        "• F11 : Pencere tam ekran\n\n" +
+        "Oynatıcı İçinde:\n" +
+        "• Space / K : Oynat / Duraklat (Partide kurucu)\n" +
+        "• Sol / Sağ : ±5 sn sar  ·  J / L : ±10 sn sar (Partide kurucu)\n" +
+        "• Yukarı / Aşağı : Ses  ·  M : Sessize al  ·  Fare tekeri : Ses\n" +
+        "• N / Shift + N : Sonraki / Önceki bölüm (Partide kurucu)\n" +
+        "• Z / X : Altyazı zamanlaması -0.5 sn / +0.5 sn\n" +
+        "• C : Altyazıyı aç / kapat\n" +
+        "• V : Ses izini değiştir\n" +
+        "• F / F11 : Tam ekran  ·  Esc : Menüyü kapat / tam ekrandan çık / durdur"
+    override val guideAdvancedTitle = "5. İleri Düzey ve Yedekleme"
+    override val guideAdvancedBody =
+        "• Güncelleme öncesi yedek: Ayarlar → Veri → Yedeği dışa aktar ile tüm izleme geçmişi, yer imleri ve dizi tercihlerini devuz-backup.json olarak saklayın (güncellemeler %APPDATA%\\Seyir\\library.json dosyasını zaten korur).\n" +
+        "• Ağ ve Cloudflare aşımı: Ayarlar → Ağ altından TLS parçalama ve DoH (Cloudflare/Google) ayarlayın; Ayarlar → Cloudflare altından tarayıcı doğrulaması veya vekil sunucu tanımlayın.\n" +
+        "• TMDB ve Özel mpv: Zengin özet/afişler için Ayarlar → Üst veri bölümüne TMDB anahtarı ekleyin; özel mpv yolu veya SEYIR_MPV_ARGS ortam değişkeni kullanın.\n" +
+        "• Sorun giderme: Ayarlar → Uygulama altında Günlük ayrıntısını Ayrıntılı yapıp seyir.log dosyasını inceleyin."
+    override fun whatsNewTitle(version: String) = "Devuz $version yenilikleri"
+    override fun whatsNewBody(version: String): String? = when (version.substringBefore('-')) {
+        "1.0.8" ->
+            "• Birlikte İzle (2–4 kişi): 6 haneli kodlarla oda kurun/katılın, eksik eklentiler otomatik kurulsun, canlı sohbet, <1 sn emoji tepkileri ve kurucu ses/altyazı eşzamanlaması (katılımcılar istediği an kendi dilini seçebilir).\n" +
+            "• Varsayılan Ses ve Altyazı Ayarı: Ayarlar → Oynatıcı'dan yeni başlatmalar için ses/altyazı (veya Kapalı) seçin.\n" +
+            "• Devam Et Hafızası: Devam Et'ten açılan yapımlarda ses, altyazı açık/kapalı ve zamanlama ayarlarınızı dizilere göre hatırlar.\n" +
+            "• Kısayollar ve Zamanlama: Z / X altyazı zamanlaması (±0.5 sn), C altyazı aç/kapat, V ses değiştir.\n" +
+            "• Yedekleme: Ayarlar → Veri'den izleme geçmişi ve yer imlerinizi dışa/içe aktarın.\n" +
+            "• Kılavuz sekmesi: Ayarlar'ın hemen üstünde kapsamlı kullanım rehberi."
+        else -> null
+    }
 }

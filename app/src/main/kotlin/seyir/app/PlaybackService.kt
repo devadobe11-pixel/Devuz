@@ -8,6 +8,7 @@ import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.network.CloudflareKiller
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import seyir.app.data.SeriesPlaybackPrefs
 import seyir.app.data.WatchEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
@@ -17,6 +18,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import seyir.app.i18n.EnglishStrings
 import seyir.app.i18n.I18n
 import seyir.app.i18n.UiStrings
@@ -64,6 +66,8 @@ data class PlayContext(
     val item: Playable,
     /** Aynı yapımın sıralı öğeleri; sıradaki bölümü bulmak için (boşsa gerektiğinde eklentiden yüklenir). */
     val siblings: List<Playable> = emptyList(),
+    /** Devam Et kartından başlatıldıysa diziye/filme özel ses ve altyazı tercihlerini uygular. */
+    val fromContinueWatching: Boolean = false,
 )
 
 /** Çekirdeğin bölüm başlıklarındaki sezon/bölüm kodlarını arayüz dilinde üretir ("S1 B2" / "S1 E2"). */
@@ -93,6 +97,8 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
 
     var nowPlaying by mutableStateOf<String?>(null)
         private set
+    var activeContext by mutableStateOf<PlayContext?>(null)
+        private set
     private val lastErrorState = mutableStateOf<String?>(null)
 
     /** Son oynatma hatası; alt şeritte gösterilir ve günlüğe yazılır. */
@@ -111,6 +117,8 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
     /** Şu an oynayan (ya da en son başlatılan) denemesi; oynatıcı düğmeleri ve kapanış kararı için. */
     @Volatile
     private var activeAttempt: Attempt? = null
+    @Volatile
+    private var sessionPrefs: SeriesPlaybackPrefs? = null
     var browserInfo by mutableStateOf("")
         private set
 
@@ -302,11 +310,56 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
         quality: QualityTarget? = null,
     ) {
         lastError = null
+        activeContext = context
+        sessionPrefs = null
         val chain = PlaybackFlow.attemptOrder(alternatives, link) { it.url }
         val attempt = Attempt(newGeneration(), context, chain, subtitles, quality = quality)
         // Uygulama içi oynatıcı hemen açılır; kaynak hazırlanırken başlık ve dönen gösterge görünür
         if (controller.settings.embeddedPlayer && player?.canEmbed == true) openEmbedded(context)
         launchAttempt(attempt, notice = null)
+    }
+
+    /** Resolves links for [context] and starts playback at [startAt] (used when joining or following a Watch Party). */
+    suspend fun playFromParty(
+        context: PlayContext,
+        startAt: Double,
+        hostSubtitleLang: String? = null,
+        hostAudioLang: String? = null,
+    ): Result<Unit> {
+        val api = controller.provider(context.provider)
+            ?: return Result.failure(IllegalStateException(I18n.current.providerNotInstalled))
+        lastError = null
+        activeContext = context
+        sessionPrefs = if (hostSubtitleLang != null || hostAudioLang != null) {
+            SeriesPlaybackPrefs(
+                provider = context.provider,
+                loadUrl = context.loadUrl,
+                subtitleEnabled = hostSubtitleLang != "",
+                subtitleLang = hostSubtitleLang?.takeIf { it.isNotBlank() },
+                audioLang = hostAudioLang?.takeIf { it.isNotBlank() },
+            )
+        } else {
+            null
+        }
+        val gen = newGeneration()
+        if (controller.settings.embeddedPlayer && player?.canEmbed == true) {
+            withContext(Dispatchers.Main) { openEmbedded(context) }
+        }
+        val found = collectLinks(api, context.item)
+        if (found.links.isEmpty()) {
+            withContext(Dispatchers.Main) { closeEmbedded() }
+            val msg = found.failure?.let { userMessage(it, I18n.current) } ?: I18n.current.noLinksFound
+            return Result.failure(IllegalStateException(msg))
+        }
+        val attempt = Attempt(
+            generation = gen,
+            context = context,
+            chain = orderedLinks(found.links),
+            subtitles = found.subtitles,
+            startAt = startAt.takeIf { it > 0.5 },
+        )
+        launchAttempt(attempt, notice = null)
+        return Result.success(Unit)
     }
 
     private fun openEmbedded(context: PlayContext) {
@@ -378,6 +431,7 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
     /** Zincirdeki [Attempt.index]'inci bağlantıyı mpv'de açar; [notice] pencerede kısa süre gösterilir. */
     private fun startAttempt(attempt: Attempt, notice: String?) {
         if (attempt.generation != generation) return
+        activeContext = attempt.context
         val t = I18n.current
         val context = attempt.context
         val link = attempt.chain[attempt.index]
@@ -418,6 +472,13 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
         val previous = controller.library.entry(context.provider, context.item.data)
         val start = attempt.startAt ?: resumePosition(context)
         val title = titleOf(context)
+        val prefs = resolveEffectivePrefs(
+            globalSubLang = controller.settings.subtitleLang,
+            globalAudioLang = controller.settings.audioLang,
+            saved = controller.library.prefsFor(context.provider, context.loadUrl),
+            session = sessionPrefs,
+            fromContinueWatching = context.fromContinueWatching,
+        )
         // Oynatıcı ekranı açıksa mpv onun tuvaline çizer; tuval gelmezse ayrı pencereye dönülür
         val embedId = if (embedded.open && mpv.canEmbed) {
             embedded.surface.awaitWindowId(SURFACE_WAIT_MS).also {
@@ -468,10 +529,12 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
                 title = title,
                 startSeconds = start,
                 subtitles = tracks,
-                preferredSubtitleLang = controller.settings.subtitleLang,
+                preferredSubtitleLang = prefs.subtitleLang,
+                subtitlesEnabled = prefs.subtitleEnabled,
+                preferredAudioLang = prefs.audioLang,
                 audioFiles = audio,
                 // Geliştirme/deneme için ek mpv seçenekleri (ör. --mute=yes)
-                extraArgs = qualityOptions + subtitleArgs() + System.getenv("SEYIR_MPV_ARGS")?.split(' ')?.filter { it.isNotBlank() }.orEmpty(),
+                extraArgs = qualityOptions + subtitleArgs(prefs.subtitleDelay) + System.getenv("SEYIR_MPV_ARGS")?.split(' ')?.filter { it.isNotBlank() }.orEmpty(),
                 osdMessage = notice,
                 messages = UiPlayerMessages(t),
                 ui = playerUi(t),
@@ -531,10 +594,44 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
         startPrefetch(attempt, started)
     }
 
-    /** Ayarlardaki altyazı boyutu (varsayılan boyutta seçenek verilmez). */
-    private fun subtitleArgs(): List<String> {
+    /** Ayarlardaki altyazı boyutu ve etkin altyazı gecikmesi. */
+    private fun subtitleArgs(delaySeconds: Double = 0.0): List<String> = buildList {
         val scale = controller.settings.subtitleScale
-        return if (kotlin.math.abs(scale - 1.0) < 0.01) emptyList() else listOf("--sub-scale=" + String.format(java.util.Locale.ROOT, "%.2f", scale))
+        if (kotlin.math.abs(scale - 1.0) >= 0.01) add("--sub-scale=" + String.format(java.util.Locale.ROOT, "%.2f", scale))
+        if (kotlin.math.abs(delaySeconds) >= 0.01) add("--sub-delay=" + String.format(java.util.Locale.ROOT, "%.2f", delaySeconds))
+    }
+
+    fun rememberSubtitleChoice(langOrTitle: String?, enabled: Boolean) {
+        val ctx = activeContext ?: return
+        updateTrackPrefs(ctx) { cur ->
+            cur.copy(subtitleEnabled = enabled, subtitleLang = if (enabled) langOrTitle ?: cur.subtitleLang else cur.subtitleLang)
+        }
+    }
+
+    fun rememberAudioChoice(langOrTitle: String?) {
+        val ctx = activeContext ?: return
+        if (langOrTitle.isNullOrBlank()) return
+        updateTrackPrefs(ctx) { cur -> cur.copy(audioLang = langOrTitle) }
+    }
+
+    fun rememberSubtitleDelay(seconds: Double) {
+        val ctx = activeContext ?: return
+        updateTrackPrefs(ctx) { cur -> cur.copy(subtitleDelay = seconds) }
+    }
+
+    internal fun currentEffectiveTrackPrefs(ctx: PlayContext): EffectiveTrackPrefs = resolveEffectivePrefs(
+        globalSubLang = controller.settings.subtitleLang,
+        globalAudioLang = controller.settings.audioLang,
+        saved = controller.library.prefsFor(ctx.provider, ctx.loadUrl),
+        session = sessionPrefs,
+        fromContinueWatching = ctx.fromContinueWatching,
+    )
+
+    private fun updateTrackPrefs(ctx: PlayContext, transform: (SeriesPlaybackPrefs) -> SeriesPlaybackPrefs) {
+        val base = sessionPrefs ?: controller.library.prefsFor(ctx.provider, ctx.loadUrl)
+            ?: SeriesPlaybackPrefs(ctx.provider, ctx.loadUrl)
+        sessionPrefs = transform(base)
+        controller.library.savePrefs(ctx.provider, ctx.loadUrl, transform)
     }
 
     /** Kaynaklar menüsünde kaynağın altındaki satır: kalite ve tür. */
@@ -824,6 +921,8 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
         session?.stop()
         player?.closeIdle()
         nowPlaying = null
+        activeContext = null
+        sessionPrefs = null
         closeEmbedded()
     }
 
@@ -921,4 +1020,35 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
         /** Oynatıcı ekranı yeni açıldıysa video tuvalinin ekrana gelmesi için beklenen en uzun süre. */
         const val SURFACE_WAIT_MS = 5_000L
     }
+}
+
+internal data class EffectiveTrackPrefs(
+    val subtitleEnabled: Boolean,
+    val subtitleLang: String?,
+    val audioLang: String?,
+    val subtitleDelay: Double,
+)
+
+internal fun resolveEffectivePrefs(
+    globalSubLang: String,
+    globalAudioLang: String,
+    saved: SeriesPlaybackPrefs?,
+    session: SeriesPlaybackPrefs?,
+    fromContinueWatching: Boolean,
+): EffectiveTrackPrefs {
+    val active = session ?: if (fromContinueWatching) saved else null
+    if (active != null) {
+        return EffectiveTrackPrefs(
+            subtitleEnabled = active.subtitleEnabled,
+            subtitleLang = active.subtitleLang ?: globalSubLang.ifBlank { null },
+            audioLang = active.audioLang ?: globalAudioLang.ifBlank { null },
+            subtitleDelay = active.subtitleDelay,
+        )
+    }
+    return EffectiveTrackPrefs(
+        subtitleEnabled = !seyir.core.player.SubtitlePlanner.isOff(globalSubLang),
+        subtitleLang = globalSubLang.ifBlank { null },
+        audioLang = globalAudioLang.ifBlank { null },
+        subtitleDelay = 0.0,
+    )
 }

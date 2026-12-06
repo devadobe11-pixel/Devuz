@@ -544,6 +544,7 @@ internal class MpvHost(
                 is ControlCommand.SelectQuality -> switchQuality(client, command.editionId)
                 is ControlCommand.SetSubtitleMargin -> client.request(listOf("set_property", "sub-margin-y", command.margin))
                 is ControlCommand.SetSubtitleScale -> client.request(listOf("set_property", "sub-scale", command.scale))
+                is ControlCommand.SetSubtitleDelay -> client.request(listOf("set_property", "sub-delay", command.seconds))
             }
             if (!response.isSuccess) SeyirLog.w(TAG, "oynatıcı komutu uygulanamadı ($command): ${response.error}")
         }
@@ -767,7 +768,7 @@ internal class MpvHost(
 
     private fun addSubtitles(client: MpvIpcClient, session: MpvSession) {
         session.subtitlesAdded = true
-        for (item in SubtitlePlanner.plan(session.request.subtitles, session.request.preferredSubtitleLang)) {
+        for (item in SubtitlePlanner.plan(session.request.subtitles, session.request.preferredSubtitleLang, session.request.subtitlesEnabled)) {
             val response = client.request(SubtitlePlanner.toCommand(item, session.request.messages.subtitleTitle))
             if (!response.isSuccess) {
                 SeyirLog.w(TAG, "altyazı eklenemedi (${item.track.title}): ${response.error}")

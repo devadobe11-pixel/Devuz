@@ -57,6 +57,7 @@ data class PlayerState(
     val currentEdition: Int? = null,
     val videoWidth: Int? = null,
     val videoHeight: Int? = null,
+    val subtitleDelay: Double = 0.0,
 ) {
     /** Önbellek ya da sarma bekleniyor (dönen gösterge). */
     val buffering: Boolean get() = waitingForCache || seeking
@@ -92,6 +93,9 @@ sealed interface ControlCommand {
 
     /** Altyazı boyutu çarpanı (1.0 varsayılan). */
     data class SetSubtitleScale(val scale: Double) : ControlCommand
+
+    /** Altyazı zamanlama gecikmesi (saniye; 0.0 varsayılan). */
+    data class SetSubtitleDelay(val seconds: Double) : ControlCommand
 }
 
 /**
@@ -146,6 +150,7 @@ class PlayerControls internal constructor(
     @Volatile
     internal var subtitleMargin: Int? = null
     fun setSubtitleScale(scale: Double) = send(ControlCommand.SetSubtitleScale(scale))
+    fun setSubtitleDelay(seconds: Double) = send(ControlCommand.SetSubtitleDelay(seconds))
 
     private fun optimistic(command: ControlCommand) = mutableState.update { s ->
         when (command) {
@@ -168,6 +173,7 @@ class PlayerControls internal constructor(
             is ControlCommand.SelectAudio -> s.copy(tracks = s.tracks.map { if (it.type == "audio") it.copy(selected = it.id == command.id) else it })
             is ControlCommand.SelectQuality -> s.copy(currentEdition = command.editionId)
             is ControlCommand.SetSubtitleMargin, is ControlCommand.SetSubtitleScale -> s
+            is ControlCommand.SetSubtitleDelay -> s.copy(subtitleDelay = command.seconds)
         }
     }
 
@@ -206,7 +212,7 @@ internal object PlayerStateMapping {
     /** Değişikliği izlenen özellikler; sürekli değişen konum ve önbellek ölçülerek okunur. */
     val OBSERVED = listOf(
         "pause", "paused-for-cache", "seeking", "volume", "mute", "speed", "duration",
-        "track-list", "edition-list", "current-edition", "width", "height",
+        "track-list", "edition-list", "current-edition", "width", "height", "sub-delay",
     )
 
     fun apply(state: PlayerState, name: String, data: JsonNode?): PlayerState = when (name) {
@@ -222,6 +228,7 @@ internal object PlayerStateMapping {
         "current-edition" -> state.copy(currentEdition = data?.takeIf { it.isIntegralNumber }?.asInt())
         "width" -> state.copy(videoWidth = data?.takeIf { it.isIntegralNumber }?.asInt())
         "height" -> state.copy(videoHeight = data?.takeIf { it.isIntegralNumber }?.asInt())
+        "sub-delay" -> data?.takeIf { it.isNumber }?.let { state.copy(subtitleDelay = it.asDouble()) } ?: state
         else -> state
     }
 

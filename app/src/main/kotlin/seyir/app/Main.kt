@@ -20,12 +20,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
@@ -40,6 +47,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -105,6 +113,7 @@ import seyir.app.ui.ButtonKind
 import seyir.app.ui.CenteredLoading
 import seyir.app.ui.DetailScreen
 import seyir.app.ui.DownloadsScreen
+import seyir.app.ui.GuideScreen
 import seyir.app.ui.formatTime
 import seyir.app.ui.HistoryScreen
 import seyir.app.ui.HomeScreen
@@ -117,6 +126,7 @@ import seyir.app.ui.SettingsScreen
 import seyir.app.ui.SeyirButton
 import seyir.app.ui.SeyirColors
 import seyir.app.ui.SeyirTheme
+import seyir.app.ui.WatchPartyScreen
 import seyir.app.ui.focusRing
 import seyir.app.ui.player.PlayerScreen
 import seyir.app.ui.player.handlePlayerKey
@@ -222,7 +232,7 @@ private fun AppController.handleShortcut(event: KeyEvent, preview: Boolean, onTo
         alt = event.isAltPressed,
         ctrl = event.isCtrlPressed,
         preview = preview,
-        overlayOpen = linksRequest != null || pluginActions.pickerRepository != null,
+        overlayOpen = linksRequest != null || pluginActions.pickerRepository != null || watchParty.pendingPluginInstall != null,
         canGoBack = navigator.canGoBack,
     ) ?: return false
     when (action) {
@@ -282,9 +292,11 @@ private val navItems = listOf(
     NavItem(Screen.History, { it.navContinue }, Icons.Outlined.History, Icons.Rounded.History),
     NavItem(Screen.Bookmarks, { it.navLibrary }, Icons.Outlined.Bookmarks, Icons.Rounded.Bookmarks),
     NavItem(Screen.Downloads, { it.navDownloads }, Icons.Outlined.FileDownload, Icons.Rounded.Download),
+    NavItem(Screen.WatchParty, { it.navWatchParty }, Icons.Outlined.Group, Icons.Rounded.Group),
     NavItem(Screen.Plugins, { it.navPlugins }, Icons.Outlined.Extension, Icons.Rounded.Extension),
 )
 
+private val guideItem = NavItem(Screen.Guide, { it.navGuide }, Icons.AutoMirrored.Outlined.HelpOutline, Icons.AutoMirrored.Rounded.HelpOutline)
 private val settingsItem = NavItem(Screen.Settings, { it.navSettings }, Icons.Outlined.Settings, Icons.Rounded.Settings)
 
 @Composable
@@ -293,7 +305,7 @@ private fun AppShell(controller: AppController, window: ComposeWindow, fullscree
     val navigator = controller.navigator
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize().background(SeyirColors.background)) {
-            NavRail(navigator, onBrandClick = controller::openSupport)
+            NavRail(navigator, onWatchPartyClick = controller::openWatchParty, onBrandClick = controller::openSupport)
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     // Geri düğmesi içerikten önce kurulur ki Tab sırasında içerikten önce gelsin; zIndex
@@ -314,7 +326,9 @@ private fun AppShell(controller: AppController, window: ComposeWindow, fullscree
                             Screen.History -> HistoryScreen(controller)
                             Screen.Bookmarks -> BookmarksScreen(controller)
                             Screen.Downloads -> DownloadsScreen(controller)
+                            Screen.WatchParty -> WatchPartyScreen(controller)
                             Screen.Plugins -> PluginsScreen(controller)
+                            Screen.Guide -> GuideScreen(controller)
                             Screen.Settings -> SettingsScreen(controller)
                             is Screen.Detail -> DetailScreen(controller, screen)
                         }
@@ -329,11 +343,67 @@ private fun AppShell(controller: AppController, window: ComposeWindow, fullscree
     controller.linksRequest?.let { context ->
         LinksDialog(controller, context, onDismiss = { controller.linksRequest = null })
     }
+    val currentVer = controller.updates.currentVersion
+    val whatsNewNotes = t.whatsNewBody(currentVer)
+    if (controller.ready && shouldShowWhatsNew(currentVer, controller.settings.lastSeenVersion, whatsNewNotes != null)) {
+        WhatsNewDialog(
+            title = t.whatsNewTitle(currentVer),
+            body = whatsNewNotes.orEmpty(),
+            guideLabel = t.navGuide,
+            confirmLabel = t.watchPartyGotIt,
+            onOpenGuide = {
+                controller.updateSettings { it.copy(lastSeenVersion = currentVer) }
+                navigator.root(Screen.Guide)
+            },
+            onDismiss = {
+                controller.updateSettings { it.copy(lastSeenVersion = currentVer) }
+            },
+        )
+    }
+}
+
+internal fun shouldShowWhatsNew(currentVersion: String, lastSeenVersion: String, hasNotes: Boolean): Boolean =
+    hasNotes && currentVersion.isNotBlank() && lastSeenVersion != currentVersion
+
+@Composable
+private fun WhatsNewDialog(
+    title: String,
+    body: String,
+    guideLabel: String,
+    confirmLabel: String,
+    onOpenGuide: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val shape = RoundedCornerShape(18.dp)
+        Column(
+            Modifier.width(520.dp)
+                .shadow(32.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(shape)
+                .background(SeyirColors.surface)
+                .border(1.dp, SeyirColors.hairline, shape)
+                .padding(24.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(12.dp))
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = SeyirColors.textSecondary)
+            Spacer(Modifier.height(22.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                SeyirButton(guideLabel, onOpenGuide, kind = ButtonKind.Quiet)
+                Spacer(Modifier.width(10.dp))
+                SeyirButton(confirmLabel, onDismiss, kind = ButtonKind.Primary)
+            }
+        }
+    }
 }
 
 /** Sol ray: üstte tıklanabilir simge (Destek'e gider), ortada ana ekranlar, en altta Ayarlar. */
 @Composable
-internal fun NavRail(navigator: Navigator, onBrandClick: () -> Unit) {
+internal fun NavRail(
+    navigator: Navigator,
+    onWatchPartyClick: () -> Unit = { navigator.root(Screen.WatchParty) },
+    onBrandClick: () -> Unit,
+) {
     val root = navigator.stack.first()
     val brandInteraction = remember { MutableInteractionSource() }
     val brandHovered by brandInteraction.collectIsHoveredAsState()
@@ -361,8 +431,13 @@ internal fun NavRail(navigator: Navigator, onBrandClick: () -> Unit) {
             Text("Devuz", style = MaterialTheme.typography.labelLarge, color = SeyirColors.text)
         }
         Spacer(Modifier.height(14.dp))
-        navItems.forEach { item -> NavRailItem(item, root == item.screen) { navigator.root(item.screen) } }
+        navItems.forEach { item ->
+            NavRailItem(item, root == item.screen) {
+                if (item.screen == Screen.WatchParty) onWatchPartyClick() else navigator.root(item.screen)
+            }
+        }
         Spacer(Modifier.weight(1f))
+        NavRailItem(guideItem, root == guideItem.screen) { navigator.root(guideItem.screen) }
         NavRailItem(settingsItem, root == settingsItem.screen) { navigator.root(settingsItem.screen) }
     }
 }

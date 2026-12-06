@@ -122,6 +122,7 @@ fun DetailScreen(controller: AppController, screen: Screen.Detail) {
                 posterUrl = s.response.posterUrl ?: screen.posterUrl,
                 item = item,
                 siblings = s.items,
+                fromContinueWatching = screen.fromContinueWatching,
             )
         }
     }

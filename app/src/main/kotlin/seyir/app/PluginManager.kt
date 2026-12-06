@@ -550,6 +550,13 @@ class PluginManager(
         return added
     }
 
+    fun originOf(providerName: String): Pair<String, String?>? {
+        val plugin = loader.plugins.firstOrNull { p -> p.apis.any { it.name == providerName } } ?: return null
+        val internalName = plugin.manifest.name ?: return null
+        val source = sources.get(internalName)?.takeIf { it != PluginSources.LOCAL }
+        return internalName to source
+    }
+
     /**
      * Kaynağı okunan depolardan biri olduğu hâlde o depoda artık listelenmeyen kurulu eklentiler (depodan
      * çıkarılmış; güncelleme almaz). Dosyadan, doğrudan adresten ya da kaynağı bilinmeden kurulanlar sayılmaz.

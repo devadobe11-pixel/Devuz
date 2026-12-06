@@ -21,6 +21,7 @@ data class AppSettings(
     val browserPath: String = "",
     val solveCloudflare: Boolean = true,
     val subtitleLang: String = "tr",
+    val audioLang: String = "",
     val autoPlayBest: Boolean = true,
     /** Bir bölüm sonuna kadar izlenince dizinin sıradaki bölümü kendiliğinden açılır. */
     val autoplayNext: Boolean = true,
@@ -67,6 +68,11 @@ data class AppSettings(
     val repositories: List<String> = emptyList(),
     /** Günlük ayrıntısı: "error", "warn", "info" ya da "debug". */
     val logLevel: String = "info",
+    /** Birlikte İzle tanıtım penceresinin "bir daha gösterme" ayarı. */
+    val watchPartyInstructionsDismissed: Boolean = false,
+    val watchPartyNickname: String = "",
+    val watchPartyServerUrl: String = "https://devuz-watch-party.devuz-watch-party.workers.dev",
+    val lastSeenVersion: String = "",
 ) {
     @JsonIgnore
     fun networkSettings() = NetworkSettings(

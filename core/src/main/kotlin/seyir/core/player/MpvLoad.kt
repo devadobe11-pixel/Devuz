@@ -20,7 +20,7 @@ object MpvLoad {
      * Dosya başına verilen [PlayRequest.extraArgs] seçenekleri; bunlar sonraki dosyaya sızmasın diye süreç
      * açılırken değil, `loadfile` ile verilir. Diğer ek seçenekler süreç düzeyindedir ve değişirse yeni süreç açılır.
      */
-    internal val PER_FILE_OPTIONS = setOf("hls-bitrate", "sub-scale")
+    internal val PER_FILE_OPTIONS = setOf("hls-bitrate", "sub-scale", "sub-delay")
 
     /** Window başlığı: dosya yokken (açılış, bölümler arası boşta) görünen ad. */
     internal const val IDLE_TITLE = "Devuz"
@@ -66,9 +66,16 @@ object MpvLoad {
         options += "start" to String.format(Locale.ROOT, "%.3f", request.startSeconds.coerceAtLeast(0.0))
         options += "title" to MpvArgs.windowTitle(request.title)
         options += "force-media-title" to MpvArgs.mediaTitle(request.title)
-        val wanted = SubtitlePlanner.normalizeLang(request.preferredSubtitleLang)
-        if (wanted != null) options += "slang" to SubtitlePlanner.codesFor(wanted).joinToString(",")
-        MpvArgs.codepageFor(wanted)?.let { options += "sub-codepage" to it }
+        if (!request.subtitlesEnabled || SubtitlePlanner.isOff(request.preferredSubtitleLang)) {
+            options += "sid" to "no"
+        } else {
+            val wanted = SubtitlePlanner.normalizeLang(request.preferredSubtitleLang)
+            if (wanted != null) options += "slang" to SubtitlePlanner.codesFor(wanted).joinToString(",")
+            MpvArgs.codepageFor(wanted)?.let { options += "sub-codepage" to it }
+        }
+        SubtitlePlanner.normalizeLang(request.preferredAudioLang)?.let { audioWanted ->
+            options += "alang" to SubtitlePlanner.codesFor(audioWanted).joinToString(",")
+        }
         // Sürüm (kalite katmanı) seçimi çalışma anında değiştirilince seçenek dosyadan dosyaya taşınır; her dosya
         // varsayılan sürümle başlasın
         options += "edition" to "auto"

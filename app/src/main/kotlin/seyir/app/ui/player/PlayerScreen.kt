@@ -1,6 +1,8 @@
 package seyir.app.ui.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -37,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.Image
@@ -46,6 +49,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
@@ -54,6 +59,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Fullscreen
@@ -97,6 +103,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -127,11 +135,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import seyir.app.AppController
 import seyir.app.FullscreenController
+import seyir.app.i18n.I18n
 import seyir.app.i18n.LocalStrings
 import seyir.app.i18n.UiStrings
 import seyir.app.player.EmbeddedPlayer
 import seyir.app.player.PlayerMenu
 import seyir.app.player.ThumbnailSource
+import seyir.app.ui.ButtonKind
+import seyir.app.ui.SeyirButton
+import seyir.app.ui.SeyirTextField
 import seyir.app.ui.canDecreaseSubtitleScale
 import seyir.app.ui.canIncreaseSubtitleScale
 import seyir.app.ui.episodeCode
@@ -180,7 +192,7 @@ internal fun PlayerScreen(controller: AppController, window: ComposeWindow, full
             if (restoreOnDispose) fullscreen.exit()
         }
     }
-    ControlsWindow(player.surface.canvas, window) {
+    ControlsWindow(player.surface.canvas, window, focusable = controller.watchParty.chatOpen) {
         PlayerControlsLayer(
             controller = controller,
             player = player,
@@ -202,22 +214,53 @@ fun handlePlayerKey(event: KeyEvent, controller: AppController): Boolean {
     val player = controller.playback.embedded
     val controls = player.controls
     val state = controls?.state?.value
+    val locked = controller.watchParty.isParticipantLocked
     player.activity++
     when (event.key) {
-        Key.Spacebar, Key.K, Key.MediaPlayPause -> controls?.togglePause()
-        Key.DirectionLeft -> controls?.seekBy(-SMALL_SEEK_S)
-        Key.DirectionRight -> controls?.seekBy(SMALL_SEEK_S)
-        Key.J -> controls?.seekBy(-LARGE_SEEK_S)
-        Key.L -> controls?.seekBy(LARGE_SEEK_S)
+        Key.Spacebar, Key.K, Key.MediaPlayPause -> if (!locked) controls?.togglePause() else player.showNotice(I18n.current.watchPartyHostOnlyNotice)
+        Key.DirectionLeft -> if (!locked) controls?.seekBy(-SMALL_SEEK_S)
+        Key.DirectionRight -> if (!locked) controls?.seekBy(SMALL_SEEK_S)
+        Key.J -> if (!locked) controls?.seekBy(-LARGE_SEEK_S)
+        Key.L -> if (!locked) controls?.seekBy(LARGE_SEEK_S)
         Key.DirectionUp -> state?.let { controls.setVolume(it.volume + VOLUME_STEP) }
         Key.DirectionDown -> state?.let { controls.setVolume(it.volume - VOLUME_STEP) }
         Key.M -> state?.let { controls.setMuted(!it.muted) }
         Key.F, Key.F11 -> player.toggleFullscreen?.invoke()
-        Key.N -> if (event.isShiftPressed) controller.playback.playerPrevious() else controller.playback.playerNext()
-        Key.MediaNext -> controller.playback.playerNext()
-        Key.MediaPrevious -> controller.playback.playerPrevious()
+        Key.N -> if (!locked) { if (event.isShiftPressed) controller.playback.playerPrevious() else controller.playback.playerNext() }
+        Key.MediaNext -> if (!locked) controller.playback.playerNext()
+        Key.MediaPrevious -> if (!locked) controller.playback.playerPrevious()
+        Key.Z -> adjustSubtitleDelay(controller, player, state, controls, -SUBTITLE_DELAY_STEP_S)
+        Key.X -> adjustSubtitleDelay(controller, player, state, controls, SUBTITLE_DELAY_STEP_S)
+        Key.C -> if (controls != null && state != null && state.subtitleTracks.isNotEmpty()) {
+            controller.watchParty.onParticipantManualTrackPick()
+            val active = state.subtitleTracks.firstOrNull { it.selected }
+            if (active != null) {
+                controls.selectSubtitle(null)
+                controller.playback.rememberSubtitleChoice(null, enabled = false)
+                player.showNotice(I18n.current.playerSubtitlesOffNotice)
+            } else {
+                val wanted = controller.playback.activeContext?.let {
+                    controller.library.prefsFor(it.provider, it.loadUrl)?.subtitleLang
+                } ?: controller.settings.subtitleLang
+                val chosen = state.subtitleTracks.firstOrNull {
+                    it.lang.equals(wanted, ignoreCase = true) || it.title.equals(wanted, ignoreCase = true)
+                } ?: state.subtitleTracks.first()
+                controls.selectSubtitle(chosen.id)
+                controller.playback.rememberSubtitleChoice(chosen.lang ?: chosen.title, enabled = true)
+                player.showNotice(I18n.current.playerSubtitlesOnNotice)
+            }
+        }
+        Key.V -> if (controls != null && state != null && state.audioTracks.size > 1) {
+            controller.watchParty.onParticipantManualTrackPick()
+            val idx = state.audioTracks.indexOfFirst { it.selected }
+            val next = state.audioTracks[(idx + 1) % state.audioTracks.size]
+            controls.selectAudio(next.id)
+            controller.playback.rememberAudioChoice(next.lang ?: next.title)
+            player.showNotice("${I18n.current.playerAudio}: ${trackLabel(next, idx + 1, I18n.current)}")
+        }
         // Esc sırayla: açık menüyü kapatır, tam ekrandan çıkar, oynatıcıyı kapatır
         Key.Escape -> when {
+            controller.watchParty.chatOpen -> controller.watchParty.chatOpen = false
             player.menu != null -> player.menu = null
             player.fullscreen -> player.exitFullscreen?.invoke()
             else -> controller.playback.stop()
@@ -232,20 +275,26 @@ fun handlePlayerKey(event: KeyEvent, controller: AppController): Boolean {
  * birlikte küçülür ve hep onun üstünde durur; boyutu ve konumu tuvali izler.
  */
 @Composable
-private fun ControlsWindow(anchor: Component, owner: ComposeWindow, content: @Composable () -> Unit) {
+private fun ControlsWindow(anchor: Component, owner: ComposeWindow, focusable: Boolean, content: @Composable () -> Unit) {
     DialogWindow(
         create = {
             ComposeDialog(owner, Dialog.ModalityType.MODELESS).apply {
                 isUndecorated = true
                 isTransparent = true
-                // Klavye ana pencerede kalsın: başlık çubuğu etkin görünür, kısayollar tek yerden işlenir
-                focusableWindowState = false
+                // Klavye ana pencerede kalsın; sohbet kutusu açıkken odak alabilsin
+                focusableWindowState = focusable
                 if (anchor.isShowing) bounds = java.awt.Rectangle(anchor.locationOnScreen, anchor.size) else setSize(1, 1)
             }
         },
         dispose = { it.dispose() },
     ) {
         val dialog = window
+        LaunchedEffect(focusable) {
+            if (dialog.focusableWindowState != focusable) {
+                dialog.focusableWindowState = focusable
+                if (!focusable && !owner.isActive) owner.toFront()
+            }
+        }
         DisposableEffect(anchor, owner) {
             fun sync() {
                 if (anchor.isShowing && anchor.width > 0 && anchor.height > 0) {
@@ -303,6 +352,8 @@ private fun PlayerControlsLayer(
     owner: ComposeWindow,
 ) {
     val t = LocalStrings.current
+    val wp = controller.watchParty
+    val locked = wp.isParticipantLocked
     val controls = player.controls
     val state by (controls?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(PlayerState()) }).collectAsState()
 
@@ -318,7 +369,7 @@ private fun PlayerControlsLayer(
     }
     LaunchedEffect(menu) { if (menu == null) hoveringBars = false }
     val busy = player.preparing || controls == null || !state.loaded
-    val visible = !idle || state.paused || menu != null || hoveringBars || busy
+    val visible = !idle || state.paused || menu != null || hoveringBars || busy || wp.chatOpen
 
     // Denetimler açıkken altyazı alt şeridin üstüne kayar (mpv'nin ölçeği pencere yüksekliğinin 720'de biridir)
     var layerHeight by remember { mutableIntStateOf(0) }
@@ -343,20 +394,22 @@ private fun PlayerControlsLayer(
             .pointerHoverIcon(if (visible) PointerIcon.Default else HiddenCursor)
             .onPointerEvent(PointerEventType.Move) { pointerActivity++ }
             .onPointerEvent(PointerEventType.Enter) { pointerActivity++ }
-            .onPointerEvent(PointerEventType.Press) { if (!owner.isActive) owner.toFront() }
+            .onPointerEvent(PointerEventType.Press) { if (!wp.chatOpen && !owner.isActive) owner.toFront() }
             .onPointerEvent(PointerEventType.Scroll) { event ->
                 val dy = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
                 if (dy != 0f && controls != null) controls.setVolume(state.volume - dy.coerceIn(-3f, 3f) * VOLUME_STEP)
                 pointerActivity++
             }
-            .pointerInput(controls) {
+            .pointerInput(controls, locked) {
                 detectTapGestures(
                     onTap = {
                         if (menu != null) {
                             menu = null
-                        } else if (controls != null && state.loaded) {
+                        } else if (!locked && controls != null && state.loaded) {
                             controls.togglePause()
                             flash = !state.paused to System.nanoTime()
+                        } else if (locked) {
+                            player.showNotice(t.watchPartyHostOnlyNotice)
                         }
                     },
                     onDoubleTap = { onToggleFullscreen() },
@@ -388,14 +441,14 @@ private fun PlayerControlsLayer(
             }
         }
 
-        // Üst şerit: geri ve başlık
+        // Üst şerit: geri, başlık ve Birlikte İzle
         AnimatedVisibility(
             visible,
             Modifier.align(Alignment.TopCenter),
             enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { -it / 3 },
             exit = fadeOut(tween(240)) + slideOutVertically(tween(240)) { -it / 3 },
         ) {
-            TopBar(player, onBack = { controller.playback.stop() }, onHover = { hoveringBars = it })
+            TopBar(controller, player, onBack = { controller.playback.stop() }, onHover = { hoveringBars = it })
         }
 
         // Ortada: hazırlanırken/önbellek beklenirken dönen gösterge, dokununca oynat/duraklat işareti
@@ -413,9 +466,25 @@ private fun PlayerControlsLayer(
         // Kısa ileti (kaynak değişti, sıradaki bölüm)
         NoticePill(player, Modifier.align(Alignment.TopCenter).padding(top = 92.dp))
 
-        // Bölüm sonuna doğru "sıradaki bölüm" düğmesi (denetimler gizliyken de görünür)
+        // Yüzen emoji tepkileri (box/isim yok, < 1 sn içinde yükselip kaybolur)
+        if (wp.active && wp.reactions.isNotEmpty()) {
+            ReactionOverlay(
+                wp.reactions,
+                Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = if (visible) 172.dp else 80.dp),
+            )
+        }
+
+        // Sohbet kapalıyken gelen son mesaj için 2.5 sn önizleme
+        if (wp.active && !wp.chatOpen) {
+            ChatPeekPill(
+                wp.chatPeek,
+                Modifier.align(Alignment.BottomStart).padding(start = 28.dp, bottom = if (visible) 128.dp else 36.dp),
+            )
+        }
+
+        // Bölüm sonuna doğru "sıradaki bölüm" düğmesi (yalnız kurucu / tek başına)
         val remaining = state.duration?.let { d -> state.position?.let { d - it } }
-        val upNext = player.nextTitle?.takeIf { state.loaded && !player.preparing && remaining != null && remaining <= UP_NEXT_BEFORE_END_S }
+        val upNext = player.nextTitle?.takeIf { !locked && state.loaded && !player.preparing && remaining != null && remaining <= UP_NEXT_BEFORE_END_S }
         AnimatedVisibility(
             upNext != null,
             Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = if (visible) 132.dp else 40.dp),
@@ -436,12 +505,24 @@ private fun PlayerControlsLayer(
                 state = state,
                 controls = controls,
                 player = player,
+                locked = locked,
+                showReactions = wp.active,
+                onSendReaction = wp::sendReaction,
                 fullscreen = fullscreen,
                 menu = menu,
                 onMenu = { menu = if (menu == it) null else it },
                 onToggleFullscreen = onToggleFullscreen,
                 onNext = { controller.playback.playerNext() },
                 onPrevious = { controller.playback.playerPrevious() },
+                onHover = { hoveringBars = it },
+            )
+        }
+
+        if (wp.active && wp.chatOpen) {
+            WatchPartyChatDrawer(
+                controller = controller,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 24.dp, bottom = 128.dp),
+                onClose = { wp.chatOpen = false },
                 onHover = { hoveringBars = it },
             )
         }
@@ -468,14 +549,15 @@ private fun PlayerControlsLayer(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun TopBar(player: EmbeddedPlayer, onBack: () -> Unit, onHover: (Boolean) -> Unit) {
+private fun TopBar(controller: AppController, player: EmbeddedPlayer, onBack: () -> Unit, onHover: (Boolean) -> Unit) {
     val t = LocalStrings.current
+    val wp = controller.watchParty
     Row(
         Modifier.fillMaxWidth()
             .onPointerEvent(PointerEventType.Enter) { onHover(true) }
             .onPointerEvent(PointerEventType.Exit) { onHover(false) }
             .pointerInput(Unit) { detectTapGestures { } }
-            .padding(start = 20.dp, end = 32.dp, top = 18.dp, bottom = 48.dp),
+            .padding(start = 20.dp, end = 28.dp, top = 18.dp, bottom = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlayerIconButton(Icons.AutoMirrored.Rounded.ArrowBack, t.back, onClick = onBack)
@@ -492,6 +574,48 @@ private fun TopBar(player: EmbeddedPlayer, onBack: () -> Unit, onHover: (Boolean
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = SeyirColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        Spacer(Modifier.width(12.dp))
+        if (!wp.active) {
+            SeyirButton(t.watchPartyTitle, { wp.createRoom() }, kind = ButtonKind.Secondary, busy = wp.busy, icon = Icons.Rounded.Group)
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "${wp.code.orEmpty()} · ${wp.members.size}/4",
+                    Modifier.clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xD81C1C21))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
+                        .clickable {
+                            val code = wp.code.orEmpty()
+                            Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(code), null)
+                            player.showNotice("${t.watchPartyCopied}: $code")
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = SeyirColors.accent,
+                )
+                Box {
+                    PlayerIconButton(
+                        Icons.AutoMirrored.Rounded.Chat,
+                        t.watchPartyChat,
+                        active = wp.chatOpen,
+                    ) {
+                        wp.chatOpen = !wp.chatOpen
+                        if (wp.chatOpen) {
+                            wp.unreadChat = false
+                            wp.chatPeek = null
+                        }
+                    }
+                    if (wp.unreadChat && !wp.chatOpen) {
+                        Box(Modifier.align(Alignment.TopEnd).offset(x = (-6).dp, y = 6.dp).size(9.dp).clip(CircleShape).background(SeyirColors.accent))
+                    }
+                }
+                SeyirButton(
+                    if (wp.isHost) t.watchPartyEnd else t.watchPartyLeave,
+                    onClick = { if (wp.isHost) wp.endParty() else wp.leaveParty() },
+                    kind = ButtonKind.Secondary,
+                )
+            }
+        }
     }
 }
 
@@ -501,6 +625,9 @@ private fun BottomBar(
     state: PlayerState,
     controls: PlayerControls?,
     player: EmbeddedPlayer,
+    locked: Boolean,
+    showReactions: Boolean,
+    onSendReaction: (String) -> Unit,
     fullscreen: Boolean,
     menu: PlayerMenu?,
     onMenu: (PlayerMenu) -> Unit,
@@ -510,7 +637,7 @@ private fun BottomBar(
     onHover: (Boolean) -> Unit,
 ) {
     val t = LocalStrings.current
-    val enabled = controls != null && state.loaded
+    val enabled = controls != null && state.loaded && !locked
     Column(
         Modifier.fillMaxWidth()
             .onPointerEvent(PointerEventType.Enter) {
@@ -550,16 +677,37 @@ private fun BottomBar(
                     color = Color.White.copy(alpha = 0.92f),
                 )
             }
-            Spacer(Modifier.weight(1f))
-            player.previousTitle?.let { title ->
-                PlayerIconButton(Icons.Rounded.SkipPrevious, "${t.playerPreviousEpisode}: $title", onClick = onPrevious)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                if (showReactions) {
+                    Row(
+                        Modifier.clip(RoundedCornerShape(16.dp))
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        QUICK_EMOJIS.forEach { emoji ->
+                            Box(
+                                Modifier.clip(RoundedCornerShape(8.dp))
+                                    .clickable { onSendReaction(emoji) }
+                                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                            ) {
+                                Text(emoji, style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                    }
+                }
             }
-            player.nextTitle?.let { title ->
-                PlayerIconButton(Icons.Rounded.SkipNext, "${t.playerNextEpisode}: $title", onClick = onNext)
-            }
-            if (player.episodes.size > 1) {
-                PlayerIconButton(Icons.Rounded.VideoLibrary, t.playerEpisodes, active = menu == PlayerMenu.Episodes) {
-                    onMenu(PlayerMenu.Episodes)
+            if (!locked) {
+                player.previousTitle?.let { title ->
+                    PlayerIconButton(Icons.Rounded.SkipPrevious, "${t.playerPreviousEpisode}: $title", onClick = onPrevious)
+                }
+                player.nextTitle?.let { title ->
+                    PlayerIconButton(Icons.Rounded.SkipNext, "${t.playerNextEpisode}: $title", onClick = onNext)
+                }
+                if (player.episodes.size > 1) {
+                    PlayerIconButton(Icons.Rounded.VideoLibrary, t.playerEpisodes, active = menu == PlayerMenu.Episodes) {
+                        onMenu(PlayerMenu.Episodes)
+                    }
                 }
             }
             if (player.sources.size > 1) {
@@ -987,16 +1135,27 @@ private fun MenuPanel(
             .verticalScroll(rememberScrollState())
             .padding(vertical = 8.dp),
     ) {
+        val locked = controller.watchParty.isParticipantLocked
         when (menu) {
             PlayerMenu.Subtitles -> {
                 MenuHeader(t.playerSubtitles)
+                if (locked) {
+                    MenuItem(t.watchPartyFollowHost, selected = controller.watchParty.followHostTracks) {
+                        controller.watchParty.toggleFollowHostTracks(!controller.watchParty.followHostTracks)
+                        onPicked()
+                    }
+                }
                 MenuItem(t.playerSubtitlesOff, selected = state.subtitleTracks.none { it.selected }) {
+                    controller.watchParty.onParticipantManualTrackPick()
                     controls.selectSubtitle(null)
+                    controller.playback.rememberSubtitleChoice(null, enabled = false)
                     onPicked()
                 }
                 state.subtitleTracks.forEachIndexed { index, track ->
                     MenuItem(trackLabel(track, index, t), trackDetail(track), selected = track.selected) {
+                        controller.watchParty.onParticipantManualTrackPick()
                         controls.selectSubtitle(track.id)
+                        controller.playback.rememberSubtitleChoice(track.lang ?: track.title, enabled = true)
                         onPicked()
                     }
                 }
@@ -1024,6 +1183,34 @@ private fun MenuPanel(
                     )
                     ScaleStepButton(Icons.Rounded.Add, "${t.playerSubtitleSize} +", canIncreaseSubtitleScale(current), Modifier.weight(1f)) { step(1) }
                 }
+                Spacer(Modifier.height(6.dp))
+                MenuHeader(t.subtitleTimingTitle)
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ScaleStepButton(Icons.Rounded.Remove, "${t.subtitleTimingTitle} -0.5s", true, Modifier.weight(1f)) {
+                        adjustSubtitleDelay(controller, player, state, controls, -SUBTITLE_DELAY_STEP_S, showPill = false)
+                    }
+                    Text(
+                        formatSubtitleDelay(state.subtitleDelay),
+                        Modifier.weight(1.2f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                controls.setSubtitleDelay(0.0)
+                                controller.playback.rememberSubtitleDelay(0.0)
+                            }
+                            .padding(vertical = 6.dp),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (abs(state.subtitleDelay) < 0.05) Color.White else SeyirColors.accent,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 1,
+                    )
+                    ScaleStepButton(Icons.Rounded.Add, "${t.subtitleTimingTitle} +0.5s", true, Modifier.weight(1f)) {
+                        adjustSubtitleDelay(controller, player, state, controls, SUBTITLE_DELAY_STEP_S, showPill = false)
+                    }
+                }
             }
             PlayerMenu.Sources -> {
                 MenuHeader(t.playerSources)
@@ -1037,9 +1224,17 @@ private fun MenuPanel(
             PlayerMenu.Episodes -> Unit
             PlayerMenu.Audio -> {
                 MenuHeader(t.playerAudio)
+                if (locked) {
+                    MenuItem(t.watchPartyFollowHost, selected = controller.watchParty.followHostTracks) {
+                        controller.watchParty.toggleFollowHostTracks(!controller.watchParty.followHostTracks)
+                        onPicked()
+                    }
+                }
                 state.audioTracks.forEachIndexed { index, track ->
                     MenuItem(trackLabel(track, index, t), trackDetail(track), selected = track.selected) {
+                        controller.watchParty.onParticipantManualTrackPick()
                         controls.selectAudio(track.id)
+                        controller.playback.rememberAudioChoice(track.lang ?: track.title)
                         onPicked()
                     }
                 }
@@ -1060,14 +1255,16 @@ private fun MenuPanel(
                     }
                     Spacer(Modifier.height(6.dp))
                 }
-                MenuHeader(t.playerSpeed)
-                SPEEDS.forEach { speed ->
-                    MenuItem(
-                        if (speed == 1.0) t.playerSpeedNormal else String.format(Locale.ROOT, "%sx", speed.toString().removeSuffix(".0")),
-                        selected = kotlin.math.abs(state.speed - speed) < 0.01,
-                    ) {
-                        controls.setSpeed(speed)
-                        onPicked()
+                if (!locked) {
+                    MenuHeader(t.playerSpeed)
+                    SPEEDS.forEach { speed ->
+                        MenuItem(
+                            if (speed == 1.0) t.playerSpeedNormal else String.format(Locale.ROOT, "%sx", speed.toString().removeSuffix(".0")),
+                            selected = kotlin.math.abs(state.speed - speed) < 0.01,
+                        ) {
+                            controls.setSpeed(speed)
+                            onPicked()
+                        }
                     }
                 }
             }
@@ -1220,14 +1417,14 @@ private fun MenuHeader(text: String) {
 }
 
 @Composable
-private fun MenuItem(label: String, detail: String? = null, selected: Boolean, onClick: () -> Unit) {
+private fun MenuItem(label: String, detail: String? = null, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(8.dp))
-            .background(if (hovered) Color.White.copy(alpha = 0.07f) else Color.Transparent)
-            .hoverable(interaction)
-            .clickable(interaction, indication = null, role = Role.RadioButton, onClick = onClick)
+            .background(if (hovered && enabled) Color.White.copy(alpha = 0.07f) else Color.Transparent)
+            .hoverable(interaction, enabled)
+            .clickable(interaction, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1238,12 +1435,181 @@ private fun MenuItem(label: String, detail: String? = null, selected: Boolean, o
         Text(
             label, Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) Color.White else SeyirColors.textSecondary,
+            color = when {
+                !enabled -> SeyirColors.textMuted
+                selected -> Color.White
+                else -> SeyirColors.textSecondary
+            },
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         detail?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = SeyirColors.textMuted, maxLines = 1) }
     }
 }
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun WatchPartyChatDrawer(
+    controller: AppController,
+    modifier: Modifier,
+    onClose: () -> Unit,
+    onHover: (Boolean) -> Unit,
+) {
+    val t = LocalStrings.current
+    val wp = controller.watchParty
+    var draft by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    LaunchedEffect(wp.messages.size) {
+        if (wp.messages.isNotEmpty()) listState.animateScrollToItem(wp.messages.lastIndex)
+    }
+
+    Column(
+        modifier.fillMaxHeight().width(340.dp)
+            .shadow(24.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+            .background(Color(0xF0161619))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+            .onPointerEvent(PointerEventType.Enter) { onHover(true) }
+            .onPointerEvent(PointerEventType.Exit) { onHover(false) }
+            .pointerInput(Unit) { detectTapGestures { } },
+    ) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(t.watchPartyChat, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = Color.White)
+                Text("${wp.code.orEmpty()} · ${wp.members.size}/4", style = MaterialTheme.typography.labelSmall, color = SeyirColors.textMuted)
+            }
+            PlayerIconButton(Icons.Rounded.Close, t.close, size = 36.dp, iconSize = 20.dp, onClick = onClose)
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(wp.messages, key = { it.id }) { msg ->
+                Column {
+                    Text(
+                        if (msg.role == "host") "${msg.senderName} (${t.watchPartyHostBadge})" else msg.senderName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (msg.role == "host") SeyirColors.accent else SeyirColors.textMuted,
+                    )
+                    Text(msg.text, style = MaterialTheme.typography.bodySmall, color = Color.White)
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            QUICK_EMOJIS.forEach { emoji ->
+                Box(
+                    Modifier.clip(RoundedCornerShape(8.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable { wp.sendReaction(emoji) }
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                ) {
+                    Text(emoji, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            SeyirTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.weight(1f),
+                placeholder = t.watchPartyChatPlaceholder,
+                onSubmit = {
+                    wp.sendChat(draft)
+                    draft = ""
+                },
+            )
+            PlayerIconButton(Icons.AutoMirrored.Rounded.Send, t.watchPartySend, size = 38.dp, iconSize = 20.dp) {
+                wp.sendChat(draft)
+                draft = ""
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReactionOverlay(reactions: List<seyir.app.WatchPartyReaction>, modifier: Modifier) {
+    val recent = reactions.takeLast(8)
+    if (recent.isEmpty()) return
+    Box(modifier.size(width = 160.dp, height = 140.dp)) {
+        recent.forEach { reaction ->
+            androidx.compose.runtime.key(reaction.id) {
+                FloatingEmoji(reaction, Modifier.align(Alignment.BottomStart))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingEmoji(reaction: seyir.app.WatchPartyReaction, modifier: Modifier) {
+    val progress = remember(reaction.id) { Animatable(0f) }
+    LaunchedEffect(reaction.id) {
+        progress.animateTo(1f, tween(durationMillis = 850, easing = LinearEasing))
+    }
+    val p = progress.value
+    if (p >= 1f) return
+    val xOffset = remember(reaction.id) { ((reaction.id.hashCode() and 0x7FFF) % 92).dp }
+    val alpha = when {
+        p < 0.12f -> p / 0.12f
+        p < 0.55f -> 1f
+        else -> (1f - p) / 0.45f
+    }.coerceIn(0f, 1f)
+    val scale = when {
+        p < 0.16f -> 0.55f + (p / 0.16f) * 0.7f
+        p < 0.30f -> 1.25f - ((p - 0.16f) / 0.14f) * 0.25f
+        else -> 1f
+    }
+    val liftPx = with(LocalDensity.current) { 96.dp.toPx() } * p
+    Text(
+        reaction.emoji,
+        modifier = modifier
+            .offset(x = xOffset)
+            .graphicsLayer {
+                translationY = -liftPx
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha
+            },
+        style = MaterialTheme.typography.headlineMedium.copy(
+            shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 6f),
+        ),
+    )
+}
+
+@Composable
+private fun ChatPeekPill(peek: seyir.app.WatchPartyChatMessage?, modifier: Modifier) {
+    var shown by remember { mutableStateOf<seyir.app.WatchPartyChatMessage?>(null) }
+    LaunchedEffect(peek?.id) {
+        val msg = peek ?: run {
+            shown = null
+            return@LaunchedEffect
+        }
+        shown = msg
+        delay(2_500L)
+        if (shown?.id == msg.id) shown = null
+    }
+    AnimatedVisibility(shown != null, modifier, enter = fadeIn(tween(150)), exit = fadeOut(tween(260))) {
+        val msg = shown ?: return@AnimatedVisibility
+        Text(
+            "${msg.senderName}: ${msg.text}",
+            Modifier.shadow(8.dp, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xD8161619))
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private val QUICK_EMOJIS = listOf("😂", "🔥", "😱", "❤️", "👏", "😭")
 
 /**
  * İzin adı: başlık, yoksa dil adı (arayüz dilinde), o da yoksa "İz n". Başlık yalnızca dilin İngilizce ya da yerel
@@ -1293,6 +1659,27 @@ private const val DEFAULT_SUBTITLE_MARGIN = 22
 private const val HIDE_AFTER_MS = 2_800L
 private const val NOTICE_MS = 4_000L
 private const val UP_NEXT_BEFORE_END_S = 40.0
+private fun adjustSubtitleDelay(
+    controller: AppController,
+    player: EmbeddedPlayer,
+    state: PlayerState?,
+    controls: PlayerControls?,
+    deltaSeconds: Double,
+    showPill: Boolean = true,
+) {
+    if (controls == null || state == null) return
+    val next = (((state.subtitleDelay + deltaSeconds) * 10.0).roundToInt() / 10.0).coerceIn(-30.0, 30.0)
+    controls.setSubtitleDelay(next)
+    controller.playback.rememberSubtitleDelay(next)
+    if (showPill) player.showNotice("${I18n.current.subtitleTimingTitle}: ${formatSubtitleDelay(next)}")
+}
+
+private fun formatSubtitleDelay(seconds: Double): String {
+    val clean = (seconds * 10.0).roundToInt() / 10.0
+    return if (abs(clean) < 0.05) "0.0s" else String.format(Locale.ROOT, "%+.1fs", clean)
+}
+
+private const val SUBTITLE_DELAY_STEP_S = 0.5
 private const val SMALL_SEEK_S = 5.0
 private const val LARGE_SEEK_S = 10.0
 private const val VOLUME_STEP = 5.0

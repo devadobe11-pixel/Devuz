@@ -9,9 +9,17 @@ sealed interface Screen {
     data object History : Screen
     data object Bookmarks : Screen
     data object Downloads : Screen
+    data object WatchParty : Screen
     data object Plugins : Screen
+    data object Guide : Screen
     data object Settings : Screen
-    data class Detail(val provider: String, val url: String, val name: String, val posterUrl: String?) : Screen
+    data class Detail(
+        val provider: String,
+        val url: String,
+        val name: String,
+        val posterUrl: String?,
+        val fromContinueWatching: Boolean = false,
+    ) : Screen
 }
 
 /** Ekran yığınını tutar; geri düğmesi ve kenar menüsü buradan yönlenir. */

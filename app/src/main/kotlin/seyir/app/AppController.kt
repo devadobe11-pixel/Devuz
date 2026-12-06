@@ -48,6 +48,7 @@ class AppController(parentScope: CoroutineScope) {
     val home = HomeState()
     val playback by lazy { PlaybackService(this) }
     val downloads by lazy { DownloadService(this) }
+    val watchParty by lazy { WatchPartyService(this) }
     val cast by lazy { CastService(this) }
     val updates by lazy { UpdateService(this) }
 
@@ -65,7 +66,14 @@ class AppController(parentScope: CoroutineScope) {
 
     var supportFocusTick by mutableIntStateOf(0)
         private set
+    var watchPartyFocusTick by mutableIntStateOf(0)
+        private set
     private var pendingSupportScroll = false
+
+    fun openWatchParty() {
+        if (navigator.current != Screen.WatchParty) navigator.root(Screen.WatchParty)
+        watchPartyFocusTick++
+    }
 
     /** Arama ekranını açar (açıksa yalnız kutuya odaklanır). */
     fun openSearch() {
@@ -169,6 +177,7 @@ class AppController(parentScope: CoroutineScope) {
                         posterUrl = response.posterUrl ?: target.posterUrl,
                         item = item,
                         siblings = items,
+                        fromContinueWatching = target.fromContinueWatching,
                     )
                 }
             } catch (e: CancellationException) {
@@ -252,6 +261,7 @@ class AppController(parentScope: CoroutineScope) {
     }
 
     fun shutdown() {
+        runCatching { watchParty.close() }
         runCatching { cast.stop() }
         runCatching { playback.close() }
         // Birleştirilmiş yazımlar (geçmiş, sağlık durumu) kapanmadan önce diske işlenir

@@ -30,6 +30,8 @@ data class PlayRequest(
     val startSeconds: Double = 0.0,
     val subtitles: List<SubtitleTrack> = emptyList(),
     val preferredSubtitleLang: String? = "tr",
+    val subtitlesEnabled: Boolean = true,
+    val preferredAudioLang: String? = null,
     val audioFiles: List<String> = emptyList(),
     val extraArgs: List<String> = emptyList(),
     val osdMessage: String? = null,

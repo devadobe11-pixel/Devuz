@@ -113,8 +113,8 @@ internal fun HistoryPosterCard(controller: AppController, entry: WatchEntry, wid
         entry = entry,
         playBusy = controller.quickPlaying == entry.loadUrl,
         width = width,
-        onPlay = { controller.quickPlay(Screen.Detail(entry.provider, entry.loadUrl, entry.showName, entry.posterUrl)) },
-        onOpen = { controller.navigator.open(Screen.Detail(entry.provider, entry.loadUrl, entry.showName, entry.posterUrl)) },
+        onPlay = { controller.quickPlay(Screen.Detail(entry.provider, entry.loadUrl, entry.showName, entry.posterUrl, fromContinueWatching = true)) },
+        onOpen = { controller.navigator.open(Screen.Detail(entry.provider, entry.loadUrl, entry.showName, entry.posterUrl, fromContinueWatching = true)) },
         onRemove = {
             controller.library.removeShowHistory(entry.provider, entry.loadUrl)
             controller.libraryChanged()

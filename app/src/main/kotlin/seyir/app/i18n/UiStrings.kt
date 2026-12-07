@@ -495,4 +495,6 @@ abstract class UiStrings {
     abstract val guideAdvancedBody: String
     abstract fun whatsNewTitle(version: String): String
     abstract fun whatsNewBody(version: String): String?
+    abstract val usagePingTitle: String
+    abstract val usagePingHint: String
 }

@@ -209,6 +209,14 @@ class AppController(parentScope: CoroutineScope) {
             DevScript.runIfRequested(this@AppController)
             if (settings.autoUpdatePlugins || settings.autoInstallNewPlugins) pluginActions.autoUpdatePlugins()
             updates.startPolling()
+            if (settings.shareAnonymousUsage) {
+                val id = settings.installId.ifBlank {
+                    java.util.UUID.randomUUID().toString().also { generated ->
+                        withContext(Dispatchers.Main) { updateSettings { it.copy(installId = generated) } }
+                    }
+                }
+                UsagePing.send(installId = id, version = updates.currentVersion)
+            }
         }
     }
 

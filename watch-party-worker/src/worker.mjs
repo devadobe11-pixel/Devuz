@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { RoomCore, generateCode, normalizeCode, randomToken } from "./room.mjs";
+import { RoomCore, StatsCore, constantTimeEqual, generateCode, normalizeCode, randomToken } from "./room.mjs";
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -8,10 +8,22 @@ function jsonResponse(body, status = 200) {
   });
 }
 
+async function sendStat(env, event) {
+  try {
+    await env.ROOMS.get(env.ROOMS.idFromName("__stats__")).fetch("https://room/stat/event", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(event),
+    });
+  } catch {}
+}
+
 export class WatchPartyRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    this.env = env;
     this.core = new RoomCore();
+    this.stats = null;
     ctx.blockConcurrencyWhile(async () => {
       const saved = await ctx.storage.get("room");
       if (saved) this.core.state = saved;
@@ -31,8 +43,35 @@ export class WatchPartyRoom extends DurableObject {
     if (this.core.state) await this.ctx.storage.put("room", this.core.state);
   }
 
+  async loadStats() {
+    if (!this.stats) {
+      const saved = await this.ctx.storage.get("stats");
+      this.stats = new StatsCore(saved);
+    }
+    return this.stats;
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/stat/")) {
+      const stats = await this.loadStats();
+      if (request.method === "POST" && url.pathname === "/stat/event") {
+        stats.applyEvent(await request.json().catch(() => null));
+        await this.ctx.storage.put("stats", stats.state);
+        return new Response(null, { status: 204 });
+      }
+      if (request.method === "POST" && url.pathname === "/stat/ping") {
+        const ok = stats.recordPing(await request.json().catch(() => ({})));
+        if (!ok) return jsonResponse({ error: "Invalid ping" }, 400);
+        await this.ctx.storage.put("stats", stats.state);
+        return new Response(null, { status: 204 });
+      }
+      if (request.method === "GET" && url.pathname === "/stat/summary") {
+        return jsonResponse(stats.summary());
+      }
+      return jsonResponse({ error: "Not found" }, 404);
+    }
+
     if (request.method === "POST" && url.pathname.endsWith("/init")) {
       const body = await request.json();
       const info = this.core.init(body);
@@ -58,6 +97,7 @@ export class WatchPartyRoom extends DurableObject {
 
       if (member) {
         server.serializeAttachment({ id, name: member.name, role: member.role });
+        this.ctx.waitUntil(sendStat(this.env, { type: "join", code: this.core.state.code, role: member.role }));
       }
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -78,6 +118,9 @@ export class WatchPartyRoom extends DurableObject {
     if (s && (s.active !== prevActive || s.sync?.paused !== prevPaused || s.media !== prevMedia)) {
       await this.persist();
     }
+    if (prevActive && s && !s.active) {
+      this.ctx.waitUntil(sendStat(this.env, { type: "room_ended", code: s.code }));
+    }
   }
 
   async webSocketClose(ws) {
@@ -87,19 +130,36 @@ export class WatchPartyRoom extends DurableObject {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") {
       return new Response(null, {
         headers: {
           "access-control-allow-origin": "*",
           "access-control-allow-methods": "GET,POST,OPTIONS",
-          "access-control-allow-headers": "content-type",
+          "access-control-allow-headers": "content-type,x-stats-key",
         },
       });
     }
 
     const url = new URL(request.url);
     if (url.pathname === "/health") return jsonResponse({ ok: true });
+
+    if (request.method === "POST" && url.pathname === "/ping") {
+      const body = await request.json().catch(() => null);
+      if (!body || !String(body.installId || "").trim()) return jsonResponse({ error: "Invalid ping" }, 400);
+      return env.ROOMS.get(env.ROOMS.idFromName("__stats__")).fetch("https://room/stat/ping", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    }
+
+    if (request.method === "GET" && url.pathname === "/stats") {
+      if (!env.STATS_KEY) return jsonResponse({ error: "STATS_KEY secret is not configured" }, 503);
+      const provided = url.searchParams.get("key") || request.headers.get("x-stats-key") || "";
+      if (!constantTimeEqual(provided, env.STATS_KEY)) return jsonResponse({ error: "Unauthorized" }, 401);
+      return env.ROOMS.get(env.ROOMS.idFromName("__stats__")).fetch("https://room/stat/summary");
+    }
 
     if (request.method === "POST" && url.pathname === "/rooms") {
       const body = await request.json().catch(() => ({}));
@@ -117,11 +177,13 @@ export default {
         }
       }
       if (!stub) return jsonResponse({ error: "Could not allocate room code" }, 503);
-      return stub.fetch("https://room/init", {
+      const initRes = await stub.fetch("https://room/init", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ ...body, code, hostToken }),
       });
+      if (initRes.status === 201) ctx.waitUntil(sendStat(env, { type: "room_created", code }));
+      return initRes;
     }
 
     const match = url.pathname.match(/^\/rooms\/([A-Za-z0-9-]+)(\/ws)?$/);

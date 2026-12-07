@@ -548,4 +548,6 @@ object EnglishStrings : UiStrings() {
             "• How to use Devuz: new step-by-step guide tab above Settings."
         else -> null
     }
+    override val usagePingTitle = "Anonymous active-user count"
+    override val usagePingHint = "Sends a random install ID, app version, and OS once at startup. No watch history, titles, or personal data."
 }

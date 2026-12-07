@@ -45,7 +45,7 @@ function connectWs(baseUrl, code, name, token = "") {
 }
 
 test("Watch Party room enforces 4-person cap, host-only sync, server switch survival, chat & explicit end", async () => {
-  const server = createLocalServer();
+  const server = createLocalServer({ statsKey: "secret-key-123" });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const addr = server.address();
   const baseUrl = `http://127.0.0.1:${addr.port}`;
@@ -128,6 +128,28 @@ test("Watch Party room enforces 4-person cap, host-only sync, server switch surv
 
     const checkEnded = await fetch(`${baseUrl}/rooms/${created.code}`);
     assert.equal(checkEnded.status, 404);
+
+    // Anonymous ping + secret-protected /stats summary
+    assert.equal((await fetch(`${baseUrl}/stats`)).status, 401);
+    assert.equal((await fetch(`${baseUrl}/ping`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ installId: "user-1", version: "1.0.9", os: "windows" }),
+    })).status, 204);
+    await fetch(`${baseUrl}/ping`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ installId: "user-1", version: "1.0.9", os: "windows" }),
+    });
+    const statsRes = await fetch(`${baseUrl}/stats?key=secret-key-123`);
+    assert.equal(statsRes.status, 200);
+    const stats = await statsRes.json();
+    assert.equal(stats.watchParty.roomsCreatedTotal, 1);
+    assert.equal(stats.watchParty.participantJoinsTotal, 3);
+    assert.equal(stats.watchParty.activeRoomsCount, 0);
+    assert.equal(stats.app.totalUniqueInstalls, 1);
+    assert.equal(stats.app.dauToday, 1);
+    assert.equal(stats.app.byVersion["1.0.9"], 1);
 
     p3.ws.close();
     p4.ws.close();

@@ -73,6 +73,9 @@ data class AppSettings(
     val watchPartyNickname: String = "",
     val watchPartyServerUrl: String = "https://devuz-watch-party.devuz-watch-party.workers.dev",
     val lastSeenVersion: String = "",
+    /** Random anonymous UUID persisted once per install for aggregate active-user counts; zero personal data. */
+    val installId: String = "",
+    val shareAnonymousUsage: Boolean = true,
 ) {
     @JsonIgnore
     fun networkSettings() = NetworkSettings(

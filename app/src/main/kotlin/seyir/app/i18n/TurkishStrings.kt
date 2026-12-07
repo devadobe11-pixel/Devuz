@@ -548,4 +548,6 @@ object TurkishStrings : UiStrings() {
             "• Kılavuz sekmesi: Ayarlar'ın hemen üstünde kapsamlı kullanım rehberi."
         else -> null
     }
+    override val usagePingTitle = "Anonim etkin kullanıcı sayacı"
+    override val usagePingHint = "Açılışta yalnızca rastgele kurulum kimliği, uygulama sürümü ve işletim sistemini gönderir. İzleme geçmişi veya kişisel veri içermez."
 }

@@ -352,6 +352,12 @@ fun SettingsScreen(controller: AppController) {
                         }, kind = ButtonKind.Secondary)
                     }
                     Divider()
+                    ToggleRow(
+                        t.usagePingTitle,
+                        t.usagePingHint,
+                        s.shareAnonymousUsage,
+                    ) { on -> controller.updateSettings { it.copy(shareAnonymousUsage = on) } }
+                    Divider()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         LabelColumn(t.dataFolder, AppDirs.data.absolutePath, Modifier.weight(1f))
                         Spacer(Modifier.width(16.dp))

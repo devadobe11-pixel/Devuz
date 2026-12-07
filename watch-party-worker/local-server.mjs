@@ -1,6 +1,6 @@
 import http from "node:http";
 import crypto from "node:crypto";
-import { RoomCore, generateCode, normalizeCode, randomToken } from "./src/room.mjs";
+import { RoomCore, StatsCore, constantTimeEqual, generateCode, normalizeCode, randomToken } from "./src/room.mjs";
 
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
@@ -122,14 +122,34 @@ function attachWebSocket(req, socket, onOpen, onMessage, onClose) {
   onOpen(transport);
 }
 
-export function createLocalServer() {
+export function createLocalServer({ statsKey = "" } = {}) {
   /** @type {Map<string, RoomCore>} */
   const rooms = new Map();
+  const stats = new StatsCore();
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || "/", `http://${req.headers.host || "127.0.0.1"}`);
     if (req.method === "OPTIONS") { res.writeHead(204, { "access-control-allow-origin": "*" }); res.end(); return; }
     if (url.pathname === "/health") return sendJson(res, 200, { ok: true });
+
+    if (req.method === "POST" && url.pathname === "/ping") {
+      try {
+        const body = await readJson(req);
+        if (!stats.recordPing(body)) return sendJson(res, 400, { error: "Invalid ping" });
+        res.writeHead(204, { "access-control-allow-origin": "*" });
+        res.end();
+        return;
+      } catch {
+        return sendJson(res, 400, { error: "Invalid JSON" });
+      }
+    }
+
+    if (req.method === "GET" && url.pathname === "/stats") {
+      if (!statsKey) return sendJson(res, 503, { error: "STATS_KEY secret is not configured" });
+      const provided = url.searchParams.get("key") || String(req.headers["x-stats-key"] || "");
+      if (!constantTimeEqual(provided, statsKey)) return sendJson(res, 401, { error: "Unauthorized" });
+      return sendJson(res, 200, stats.summary());
+    }
 
     if (req.method === "POST" && url.pathname === "/rooms") {
       try {
@@ -144,6 +164,7 @@ export function createLocalServer() {
         const core = new RoomCore();
         const info = core.init({ ...body, code, hostToken });
         rooms.set(code, core);
+        stats.recordRoomCreated(code);
         return sendJson(res, 201, { ...info, hostToken });
       } catch {
         return sendJson(res, 400, { error: "Invalid JSON" });
@@ -185,9 +206,14 @@ export function createLocalServer() {
           transport.close(4004, "party_ended");
           return;
         }
-        core.connect(id, transport, { name, token });
+        const member = core.connect(id, transport, { name, token });
+        if (member) stats.recordJoin(code, member.role);
       },
-      (raw) => core?.handleMessage(id, raw),
+      (raw) => {
+        const prevActive = core?.state?.active;
+        core?.handleMessage(id, raw);
+        if (prevActive && core && !core.state?.active) stats.recordRoomEnded(code);
+      },
       () => core?.disconnect(id),
     );
   });

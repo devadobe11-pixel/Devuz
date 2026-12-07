@@ -251,3 +251,148 @@ export class RoomCore {
     }
   }
 }
+
+const ACTIVE_ROOM_TTL_MS = 6 * 3600 * 1000;
+const DAY_MS = 24 * 3600 * 1000;
+// shortcut: single JSON stats document prunes idle >90d installs past 5000 entries; move to DO SQLite when >5k active installs
+const MAX_INSTALL_ENTRIES = 5000;
+
+export function dayKey(ms = Date.now()) {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+export function constantTimeEqual(a, b) {
+  const x = new TextEncoder().encode(String(a || ""));
+  const y = new TextEncoder().encode(String(b || ""));
+  const len = Math.max(x.length, y.length, 1);
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < len; i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return diff === 0;
+}
+
+/** Shared Watch Party + anonymous app install counters for Cloudflare DO and local Node server. */
+export class StatsCore {
+  constructor(initialState = null) {
+    this.state = {
+      roomsCreatedTotal: initialState?.roomsCreatedTotal || 0,
+      participantJoinsTotal: initialState?.participantJoinsTotal || 0,
+      prunedInstallsCount: initialState?.prunedInstallsCount || 0,
+      activeRooms: initialState?.activeRooms && typeof initialState.activeRooms === "object" ? { ...initialState.activeRooms } : {},
+      daily: initialState?.daily && typeof initialState.daily === "object" ? { ...initialState.daily } : {},
+      dailyInstalls: initialState?.dailyInstalls && typeof initialState.dailyInstalls === "object" ? { ...initialState.dailyInstalls } : {},
+      installs: initialState?.installs && typeof initialState.installs === "object" ? { ...initialState.installs } : {},
+    };
+  }
+
+  ensureDay(day) {
+    if (!this.state.daily[day]) this.state.daily[day] = { roomsCreated: 0, participantJoins: 0 };
+    return this.state.daily[day];
+  }
+
+  prune(nowMs = Date.now()) {
+    for (const [code, seenAt] of Object.entries(this.state.activeRooms)) {
+      if (nowMs - Number(seenAt || 0) > ACTIVE_ROOM_TTL_MS) delete this.state.activeRooms[code];
+    }
+    const cutoff30d = dayKey(nowMs - 30 * DAY_MS);
+    for (const day of Object.keys(this.state.daily)) {
+      if (day < cutoff30d) delete this.state.daily[day];
+    }
+    for (const day of Object.keys(this.state.dailyInstalls)) {
+      if (day < cutoff30d) delete this.state.dailyInstalls[day];
+    }
+    const keys = Object.keys(this.state.installs);
+    if (keys.length > MAX_INSTALL_ENTRIES) {
+      const cutoff90d = dayKey(nowMs - 90 * DAY_MS);
+      for (const id of keys) {
+        if ((this.state.installs[id]?.d || "") < cutoff90d) {
+          delete this.state.installs[id];
+          this.state.prunedInstallsCount += 1;
+        }
+      }
+    }
+  }
+
+  recordRoomCreated(code, nowMs = Date.now()) {
+    this.prune(nowMs);
+    this.state.roomsCreatedTotal += 1;
+    if (code) this.state.activeRooms[normalizeCode(code)] = nowMs;
+    this.ensureDay(dayKey(nowMs)).roomsCreated += 1;
+  }
+
+  recordJoin(code, role, nowMs = Date.now()) {
+    this.prune(nowMs);
+    if (code) this.state.activeRooms[normalizeCode(code)] = nowMs;
+    if (role === "participant") {
+      this.state.participantJoinsTotal += 1;
+      this.ensureDay(dayKey(nowMs)).participantJoins += 1;
+    }
+  }
+
+  recordRoomEnded(code) {
+    if (code) delete this.state.activeRooms[normalizeCode(code)];
+  }
+
+  recordPing({ installId, version, os }, nowMs = Date.now()) {
+    const id = String(installId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+    if (!id) return false;
+    this.prune(nowMs);
+    const day = dayKey(nowMs);
+    const ver = String(version || "unknown").trim().slice(0, 24) || "unknown";
+    const platform = String(os || "unknown").trim().slice(0, 16) || "unknown";
+    this.state.installs[id] = { d: day, v: ver, o: platform };
+    const list = this.state.dailyInstalls[day] || (this.state.dailyInstalls[day] = []);
+    if (!list.includes(id)) list.push(id);
+    return true;
+  }
+
+  applyEvent(event, nowMs = Date.now()) {
+    switch (event?.type) {
+      case "room_created": this.recordRoomCreated(event.code, nowMs); break;
+      case "join": this.recordJoin(event.code, event.role, nowMs); break;
+      case "room_ended": this.recordRoomEnded(event.code); break;
+    }
+  }
+
+  summary(nowMs = Date.now()) {
+    this.prune(nowMs);
+    const today = dayKey(nowMs);
+    const cutoff7d = dayKey(nowMs - 6 * DAY_MS);
+    const byVersion = {};
+    const byOs = {};
+    let activeLast7Days = 0;
+    const allInstalls = Object.values(this.state.installs);
+    for (const info of allInstalls) {
+      if (info.d >= cutoff7d) activeLast7Days += 1;
+      byVersion[info.v] = (byVersion[info.v] || 0) + 1;
+      byOs[info.o] = (byOs[info.o] || 0) + 1;
+    }
+    const allDays = new Set([...Object.keys(this.state.daily), ...Object.keys(this.state.dailyInstalls)]);
+    const daily = {};
+    for (const day of Array.from(allDays).sort().reverse()) {
+      const r = this.state.daily[day] || {};
+      daily[day] = {
+        roomsCreated: r.roomsCreated || 0,
+        participantJoins: r.participantJoins || 0,
+        dau: (this.state.dailyInstalls[day] || []).length,
+      };
+    }
+    return {
+      updatedAt: new Date(nowMs).toISOString(),
+      watchParty: {
+        roomsCreatedTotal: this.state.roomsCreatedTotal,
+        roomsCreatedToday: this.state.daily[today]?.roomsCreated || 0,
+        participantJoinsTotal: this.state.participantJoinsTotal,
+        participantJoinsToday: this.state.daily[today]?.participantJoins || 0,
+        activeRoomsCount: Object.keys(this.state.activeRooms).length,
+      },
+      app: {
+        totalUniqueInstalls: this.state.prunedInstallsCount + allInstalls.length,
+        dauToday: (this.state.dailyInstalls[today] || []).length,
+        activeLast7Days,
+        byVersion,
+        byOs,
+      },
+      daily,
+    };
+  }
+}

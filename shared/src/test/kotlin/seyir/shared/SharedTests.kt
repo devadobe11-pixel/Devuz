@@ -22,6 +22,12 @@ class SharedTests {
         )
         assertTrue(AppUpdate.hasPlatformAsset(release, "Android"))
         assertFalse(AppUpdate.hasPlatformAsset(release, "Windows 11"))
+        assertTrue(
+            AppUpdate.hasPlatformAsset(
+                release.copy(assets = mapOf("devuz-linux-x64.flatpak" to "https://example.com/f")),
+                "Linux",
+            )
+        )
         assertEquals("Devuz-tv.apk", AppUpdate.androidApkFor(release)?.key)
         assertEquals("SHA256SUMS-android-tv.txt", AppUpdate.checksumAssetFor(release, android = true)?.key)
     }

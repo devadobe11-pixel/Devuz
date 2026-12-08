@@ -93,3 +93,57 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "${{ steps.meta.outputs.tag }}" dist/linux/* --clobber
+
+  build-flatpak:
+    needs: build-linux
+    runs-on: ubuntu-latest
+    steps:
+      - name: Determine release tag and ref
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            echo "tag=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
+            echo "ref=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+            echo "ref=${{ github.ref }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.ref }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: devuz-linux-x64
+          path: dist/linux
+
+      - name: Install Flatpak builder and Freedesktop runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
+
+      - name: Build single-file Flatpak bundle
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          mkdir -p dist/flatpak
+          flatpak-builder --user --disable-rofiles-fuse --force-clean --repo=flatpak-repo flatpak-build packaging/linux/flatpak/com.devuz.app.yml
+          flatpak build-bundle flatpak-repo dist/flatpak/devuz-linux-x64.flatpak com.devuz.app
+          (cd dist/flatpak && sha256sum devuz-linux-x64.flatpak > SHA256SUMS-flatpak.txt)
+          ls -lh dist/flatpak
+          cat dist/flatpak/SHA256SUMS-flatpak.txt
+
+      - name: Upload Flatpak artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: devuz-linux-flatpak
+          path: dist/flatpak/*
+
+      - name: Attach Flatpak to GitHub Release
+        if: steps.meta.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ steps.meta.outputs.tag }}" dist/flatpak/* --clobber

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Devuz
+Comment=Plugin-based desktop media player
+Exec=devuz %U
+Icon=com.devuz.app
+Terminal=false
+Type=Application
+Categories=AudioVideo;Video;Player;
+StartupWMClass=seyir-app-MainKt

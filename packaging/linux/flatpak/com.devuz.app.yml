@@ -1,0 +1,125 @@
+id: com.devuz.app
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: devuz
+
+finish-args:
+  - --share=ipc
+  - --socket=x11
+  - --socket=wayland
+  - --device=dri
+  - --share=network
+  - --socket=pulseaudio
+  - --filesystem=xdg-download:rw
+  - --talk-name=org.freedesktop.Flatpak
+
+add-extensions:
+  org.freedesktop.Platform.ffmpeg-full:
+    directory: lib/ffmpeg
+    version: '26.08'
+    add-ld-path: .
+    no-autodownload: false
+    autodelete: false
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+  - '*.la'
+  - '*.a'
+
+modules:
+  - name: libass
+    config-opts:
+      - --disable-static
+      - --enable-asm
+      - --enable-harfbuzz
+      - --enable-fontconfig
+    sources:
+      - type: git
+        url: https://github.com/libass/libass.git
+        tag: 0.17.5
+        commit: 4a05d8127f525943ebf45fdc6497c9e665947f0d
+
+  - name: libplacebo
+    buildsystem: meson
+    config-opts:
+      - -Dopengl=enabled
+      - -Dvulkan=disabled
+      - -Dshaderc=disabled
+    sources:
+      - type: git
+        url: https://code.videolan.org/videolan/libplacebo.git
+        tag: v7.387.0
+        commit: 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
+
+  - name: mpv
+    buildsystem: meson
+    config-opts:
+      - -Dwerror=false
+      - -Dcplayer=true
+      - -Dlibmpv=false
+      - -Dbuild-date=false
+      - -Dlibplacebo=enabled
+      - -Dx11=enabled
+      - -Dwayland=enabled
+      - -Degl=enabled
+      - -Degl-x11=enabled
+      - -Degl-wayland=enabled
+      - -Dgl=enabled
+      - -Dgl-x11=enabled
+      - -Dplain-gl=enabled
+      - -Dvaapi=enabled
+      - -Dpulse=enabled
+      - -Dpipewire=enabled
+      - -Dalsa=enabled
+      - -Dvulkan=disabled
+      - -Dshaderc=disabled
+      - -Dcdda=disabled
+      - -Ddvdnav=disabled
+      - -Dlibbluray=disabled
+      - -Dlua=disabled
+      - -Djavascript=disabled
+      - -Duchardet=disabled
+      - -Dvapoursynth=disabled
+      - -Drubberband=disabled
+      - -Dsixel=disabled
+      - -Dzimg=disabled
+      - -Dlibarchive=disabled
+      - -Dlcms2=disabled
+      - -Djack=disabled
+      - -Dopenal=disabled
+      - -Dxv=disabled
+      - -Dvdpau=disabled
+    sources:
+      - type: git
+        url: https://github.com/mpv-player/mpv.git
+        tag: v0.42.0
+        commit: b0841e8c4d156b8403dc1876c4cbd9011eb583f3
+
+  - name: devuz
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/devuz /app/bin /app/lib/ffmpeg
+      - cp -r devuz-dist/* /app/devuz/
+      - |
+        cat <<'EOF' > /app/bin/devuz
+        #!/bin/sh
+        exec /app/devuz/bin/Devuz "$@"
+        EOF
+      - chmod 755 /app/bin/devuz
+      - install -Dm644 com.devuz.app.desktop /app/share/applications/com.devuz.app.desktop
+      - install -Dm644 com.devuz.app.metainfo.xml /app/share/metainfo/com.devuz.app.metainfo.xml
+      - install -Dm644 devuz-256.png /app/share/icons/hicolor/256x256/apps/com.devuz.app.png
+    sources:
+      - type: archive
+        path: ../../../dist/linux/devuz-linux-x64.tar.gz
+        dest: devuz-dist
+        strip-components: 1
+      - type: file
+        path: com.devuz.app.desktop
+      - type: file
+        path: com.devuz.app.metainfo.xml
+      - type: file
+        path: ../../../app/icons/devuz-256.png

@@ -132,7 +132,7 @@ object AppUpdate {
 
     private const val WINDOWS_SUMS_ASSET = "SHA256SUMS-windows.txt"
     const val ANDROID_SUMS_ASSET = "SHA256SUMS-android-tv.txt"
-    private val LINUX_ASSET_EXTENSIONS = listOf(".deb", ".rpm", ".AppImage", ".tar.gz")
+    private val LINUX_ASSET_EXTENSIONS = listOf(".deb", ".rpm", ".flatpak", ".AppImage", ".tar.gz")
 }
 
 /** Güncelleme doğrulamasının sonucu; [Ok] dışındakilerde kurulum yapılmaz (kapalı kapı). */

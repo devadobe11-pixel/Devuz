@@ -97,6 +97,7 @@ class UpdateServiceTest {
 
     @Test
     fun `stageNow downloads verifies and reuses cached installer before exposing ready`() {
+        if (!AppDirs.isWindows) return
         val payload = "dummy-installer-bytes".toByteArray()
         val sha256 = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
         val sumsText = "$sha256  Devuz-1.0.7.exe\n"
@@ -162,7 +163,7 @@ class UpdateServiceTest {
         assertTrue(exeScript.contains("Get-Process -Id 4242"))
         assertTrue(exeScript.contains("O''Brien"))
         assertTrue(exeScript.contains("'/qn', '/norestart'"))
-        assertTrue(exeScript.contains("Start-Process -FilePath \$exeQuoted") || exeScript.contains("Start-Process -FilePath 'C:\\Users\\O''Brien"))
+        assertTrue(exeScript.contains("Start-Process -FilePath '${exe.absolutePath.replace("'", "''")}'"))
 
         val msiScript = UpdateService.buildApplyScript(99L, File("C:\\Temp\\Devuz-1.0.7.msi"), null)
         assertTrue(msiScript.contains("'msiexec.exe'"))

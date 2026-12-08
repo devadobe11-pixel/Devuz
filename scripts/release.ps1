@@ -152,7 +152,7 @@ if ($DryRun) {
 }
 
 function Invoke-GitLabCurl([string[]]$CurlArgs) {
-    $base = @('-4', '--retry', '3', '--retry-delay', '2', '--fail-with-body', '-sS')
+    $base = @('-4', '--http1.1', '--retry', '3', '--retry-delay', '2', '--fail-with-body', '-sS')
     if ($onWindows) { $base += '--ssl-revoke-best-effort' }
     $resp = & curl.exe @base @CurlArgs
     # Windows Schannel'ın TLS 1.3 el sıkışması/yeniden anlaşma düşmesinde TLS 1.2 ile yeniden dene
@@ -164,12 +164,53 @@ function Invoke-GitLabCurl([string[]]$CurlArgs) {
     return $resp
 }
 
+function Invoke-NodeUpload([string]$FilePath, [string]$PkgUrl) {
+    $env:DEVUZ_UPLOAD_FILE = $FilePath
+    $env:DEVUZ_UPLOAD_URL = $PkgUrl
+    $env:DEVUZ_UPLOAD_TOKEN = $Token
+    try {
+        $script = @'
+const fs = require("fs");
+const https = require("https");
+const file = process.env.DEVUZ_UPLOAD_FILE;
+const url = new URL(process.env.DEVUZ_UPLOAD_URL);
+const stat = fs.statSync(file);
+const req = https.request({
+  hostname: url.hostname,
+  port: url.port || 443,
+  path: url.pathname + url.search,
+  method: "PUT",
+  family: 4,
+  headers: { "PRIVATE-TOKEN": process.env.DEVUZ_UPLOAD_TOKEN, "Content-Length": stat.size },
+}, (res) => {
+  let body = "";
+  res.on("data", (c) => body += c);
+  res.on("end", () => {
+    if (res.statusCode >= 200 && res.statusCode < 300) { console.log(body); process.exit(0); }
+    console.error(`HTTP ${res.statusCode}: ${body}`);
+    process.exit(1);
+  });
+});
+req.on("error", (err) => { console.error(err.message); process.exit(1); });
+fs.createReadStream(file).pipe(req);
+'@
+        $out = & node -e $script 2>&1
+        return $out
+    } finally {
+        Remove-Item Env:\DEVUZ_UPLOAD_FILE, Env:\DEVUZ_UPLOAD_URL, Env:\DEVUZ_UPLOAD_TOKEN -ErrorAction SilentlyContinue
+    }
+}
+
 $links = @()
 foreach ($assetPath in $assets) {
     $name = Split-Path -Leaf $assetPath
     $pkgUrl = "$apiBase/projects/$encodedRepo/packages/generic/devuz/$Version/$name"
     Write-Host "  Yükleniyor: $name"
     $resp = Invoke-GitLabCurl @('-X', 'PUT', '-H', "PRIVATE-TOKEN: $Token", '--upload-file', $assetPath, $pkgUrl)
+    if ($LASTEXITCODE -in 35, 52, 56 -and (Get-Command node -ErrorAction SilentlyContinue)) {
+        Write-Warning "Schannel hatası sürdü; Node OpenSSL ile yeniden yükleniyor ($name)..."
+        $resp = Invoke-NodeUpload $assetPath $pkgUrl
+    }
     if ($LASTEXITCODE -ne 0) { throw "Generic package yükleme ($name) başarısız ($LASTEXITCODE): $resp" }
     $links += @{
         name              = $name

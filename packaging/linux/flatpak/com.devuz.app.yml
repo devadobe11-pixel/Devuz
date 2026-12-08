@@ -61,14 +61,13 @@ modules:
       - -Dcplayer=true
       - -Dlibmpv=false
       - -Dbuild-date=false
-      - -Dlibplacebo=enabled
+      - -Dmanpage-build=disabled
       - -Dx11=enabled
       - -Dwayland=enabled
       - -Degl=enabled
       - -Degl-x11=enabled
       - -Degl-wayland=enabled
       - -Dgl=enabled
-      - -Dgl-x11=enabled
       - -Dplain-gl=enabled
       - -Dvaapi=enabled
       - -Dpulse=enabled

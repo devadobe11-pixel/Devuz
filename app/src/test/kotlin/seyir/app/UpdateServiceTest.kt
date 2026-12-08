@@ -57,6 +57,7 @@ class UpdateServiceTest {
                 currentVersion = "1.0.4",
             ).apply {
                 apiBaseUrl = "http://localhost:${server.address.port}"
+                githubApiBaseUrl = null
                 httpClientFactory = { OkHttpClient() }
                 autoStage = false
             }
@@ -126,6 +127,7 @@ class UpdateServiceTest {
                 currentVersion = "1.0.6",
             ).apply {
                 apiBaseUrl = "http://localhost:${server.address.port}"
+                githubApiBaseUrl = null
                 httpClientFactory = { OkHttpClient() }
                 autoStage = false
                 updateCacheDir = cacheDir
@@ -166,5 +168,42 @@ class UpdateServiceTest {
         assertTrue(msiScript.contains("'msiexec.exe'"))
         assertTrue(msiScript.contains("'/i'"))
         assertTrue(msiScript.contains("'/qn', '/norestart'"))
+    }
+
+    @Test
+    fun `checkNow checks both GitLab and GitHub and prefers newest platform-ready release`() {
+        val osAsset = if (AppDirs.isWindows) "Devuz-1.0.9.exe" else if (System.getProperty("os.name").contains("mac", true)) "Devuz-1.0.9-macos-arm64.dmg" else "devuz_1.0.9_amd64.deb"
+        val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+        val projectPath = URLEncoder.encode(UpdateService.REPOSITORY, StandardCharsets.UTF_8)
+        server.createContext("/") { exchange ->
+            val base = "http://localhost:${server.address.port}"
+            val (code, body) = when (exchange.requestURI.rawPath) {
+                "/projects/$projectPath/releases" -> 500 to ByteArray(0)
+                "/repos/${UpdateService.GITHUB_REPOSITORY}/releases" -> 200 to """[{"tag_name":"1.0.9","name":"Devuz 1.0.9","html_url":"$base/gh/1.0.9","assets":[{"name":"$osAsset","browser_download_url":"$base/gh/dl"}]}]""".toByteArray()
+                else -> 404 to ByteArray(0)
+            }
+            exchange.sendResponseHeaders(code, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val base = "http://localhost:${server.address.port}"
+            val service = UpdateService(
+                scope = scope,
+                autoCheckEnabled = { true },
+                onShutdown = {},
+                currentVersion = "1.0.8",
+            ).apply {
+                apiBaseUrl = base
+                githubApiBaseUrl = base
+                httpClientFactory = { OkHttpClient() }
+                autoStage = false
+            }
+            runBlocking { service.checkNow(manual = false) }
+            assertEquals("1.0.9", service.available?.version)
+            assertEquals("$base/gh/dl", service.available?.assets?.get(osAsset))
+        } finally {
+            server.stop(0)
+        }
     }
 }

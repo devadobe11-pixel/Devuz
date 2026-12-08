@@ -4,13 +4,13 @@
 
 > Clean desktop fork of [fatihozpolat/seyir](https://github.com/fatihozpolat/seyir) with a Minimalist Hunter Crimson theme, Windows borderless fullscreen (`F11`), expanded CloudStream `.cs3` desktop shims & `.dex` compatibility fixes, watch-history clearing, and an optional tip jar.
 
-**Devuz is a plugin-based desktop media app for Windows** *(macOS & Linux packages coming soon; buildable from source)*. You add CloudStream or Devuz plugin repositories, browse and search every enabled provider at once, and play movies, TV series and live channels in mpv or cast them to Google TV and Chromecast.
+**Devuz is a plugin-based desktop media app for Windows, macOS, and Linux.** You add CloudStream or Devuz plugin repositories, browse and search every enabled provider at once, and play movies, TV series and live channels in mpv or cast them to Google TV and Chromecast.
 
 Devuz ships with **no built-in sites or media** — it runs CloudStream-compatible repositories and `.cs3` / `.jar` plugins that you add yourself.
 
 ## Quick start (Add CloudStream or Devuz plugins in 3 steps)
 
-1. **Download:** Grab the Windows (`Devuz-1.0.7.exe` / `Devuz-windows-x64.zip`) package from [GitLab Releases](https://gitlab.com/devadobe11/devuz/-/releases) *(macOS & Linux installers coming soon)*. **mpv is bundled** on Windows.
+1. **Download:** Grab the Windows (`Devuz-*.exe` / `Devuz-windows-x64.zip`), macOS (`Devuz-*-macos-arm64.dmg` / `Devuz-*-macos-x64.dmg`), or Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) package from [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases) or [GitLab Releases](https://gitlab.com/devadobe11/devuz/-/releases). **mpv is bundled** on Windows.
 2. **Paste a repository:** On first launch (or under **Plugins → Repositories**), paste any:
    - **CloudStream / Devuz GitHub repository URL** (`https://github.com/<user>/<repo>`)
    - **Direct `repo.json` or `plugins.json` URL**
@@ -53,13 +53,15 @@ Devuz ships with **no built-in sites or media** — it runs CloudStream-compatib
 
 ## Installation
 
-Installers and portable builds are published on [GitLab Releases](https://gitlab.com/devadobe11/devuz/-/releases), or you can build from [devadobe11/devuz](https://gitlab.com/devadobe11/devuz) (see "Building from source" below).
+Installers and portable builds are published on [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases) and [GitLab Releases](https://gitlab.com/devadobe11/devuz/-/releases), or you can build from source (see "Building from source" below).
 
 | System | Package | Notes |
 |---|---|---|
 | Windows 10/11 | `.exe` or `.zip` (portable) | Per-user install or extract `Devuz-windows-x64.zip`. **mpv is bundled.** |
-| macOS | Coming soon | Windows builds only for now (or build `.dmg` from source on a Mac). |
-| Linux | Coming soon | Windows builds only for now (or build `.deb` / `.rpm` / `.tar.gz` from source). |
+| macOS (M1–M4 Apple Silicon / Intel) | `Devuz-*-macos-arm64.dmg` (M-series) / `Devuz-*-macos-x64.dmg` (Intel) | Drag `Devuz.app` to Applications. Needs `mpv` (drag `mpv.app` from `mpv.io` to Applications, or `brew install mpv`). Unsigned: run `xattr -cr /Applications/Devuz.app` if blocked. |
+| Debian / Ubuntu | `.deb` | `sudo apt install ./devuz_*_amd64.deb` (declares `mpv` as a dependency) |
+| Fedora | `.rpm` | `sudo dnf install ./devuz-*.x86_64.rpm` (requires `mpv`, via RPM Fusion on Fedora) |
+| Other Linux | `devuz-linux-x64.tar.gz` | Extract and launch the `bin/Devuz` executable. Install `mpv` with your package manager. |
 
 Windows and macOS packages are not code-signed: on Windows, choose **More info → Run anyway** if SmartScreen prompts; on macOS, drag `Devuz.app` to `/Applications` and run `xattr -cr /Applications/Devuz.app` if Gatekeeper reports it is damaged or blocked. On this fork, upstream automatic self-updates are disabled by default so custom fixes are not overwritten.
 

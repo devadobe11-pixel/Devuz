@@ -50,11 +50,12 @@ class AppUpdateTest {
         val json = jacksonObjectMapper().readTree(
             """{"tag_name":"v1.1.0","name":"Seyir 1.1.0","body":"Yenilikler","html_url":"https://github.com/o/r/releases/tag/v1.1.0",
                "assets":[{"name":"seyir_1.1.0_amd64.deb","url":"https://api.github.com/a/1"},
-                         {"name":"Seyir-1.1.0.exe","url":"https://api.github.com/a/2"},
+                         {"name":"Seyir-1.1.0.exe","url":"https://api.github.com/a/2","browser_download_url":"https://github.com/o/r/releases/download/v1.1.0/Seyir-1.1.0.exe"},
                          {"name":"Seyir-1.1.0.msi","url":"https://api.github.com/a/3"}]}"""
         )
         val release = AppUpdate.parseRelease(json)!!
         assertEquals("1.1.0", release.version)
+        assertEquals("https://github.com/o/r/releases/download/v1.1.0/Seyir-1.1.0.exe", release.assets["Seyir-1.1.0.exe"])
         assertEquals("Seyir-1.1.0.msi", AppUpdate.installerFor(release, windows = true)?.key)
         assertNull(AppUpdate.installerFor(release, windows = false))
         assertNull(AppUpdate.parseRelease(jacksonObjectMapper().readTree("""{"message":"Not Found"}""")))

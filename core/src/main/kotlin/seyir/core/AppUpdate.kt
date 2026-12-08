@@ -82,7 +82,9 @@ object AppUpdate {
         val assetNodes = if (rawAssets.isArray) rawAssets else rawAssets.path("links")
         val assets = assetNodes.associate { item ->
             val name = item.path("name").asText("")
-            val url = item.path("direct_asset_url").asText("").ifBlank { item.path("url").asText("") }
+            val url = item.path("direct_asset_url").asText("")
+                .ifBlank { item.path("browser_download_url").asText("") }
+                .ifBlank { item.path("url").asText("") }
             name to url
         }.filterKeys { it.isNotEmpty() }.filterValues { it.isNotEmpty() }
         return AppRelease(

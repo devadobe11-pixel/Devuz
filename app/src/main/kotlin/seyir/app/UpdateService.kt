@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.system.exitProcess
 
 /**
- * Checks GitLab Releases for new Devuz releases (at startup, every 30 min while running, or manually),
+ * Checks GitLab and GitHub Releases for new Devuz releases (at startup, every 30 min while running, or manually),
  * waits until the current OS build package is attached, and on Windows downloads and verifies the `.exe`/`.msi`
  * against `SHA256SUMS-windows.txt` (plus `.sig` when present) before launching it.
  */
@@ -75,6 +75,7 @@ class UpdateService internal constructor(
         }
 
     internal var apiBaseUrl: String = GITLAB_API_BASE
+    internal var githubApiBaseUrl: String? = GITHUB_API_BASE
     internal var checkIntervalMs: Long = CHECK_INTERVAL_MS
     internal var httpClientFactory: () -> OkHttpClient = { Network.client.newBuilder().callTimeout(60, TimeUnit.SECONDS).build() }
     internal var autoStage: Boolean = true
@@ -112,65 +113,77 @@ class UpdateService internal constructor(
         }
     }
 
+    private data class FeedResult(val release: AppRelease?, val error: String? = null)
+
+    private fun fetchFeed(url: String, accept: String, prerelease: Boolean, t: seyir.app.i18n.UiStrings): FeedResult =
+        runCatching {
+            val request = Request.Builder().url(url).header("Accept", accept).build()
+            client().newCall(request).execute().use { response ->
+                when {
+                    response.code == 404 -> FeedResult(null)
+                    !response.isSuccessful -> FeedResult(null, t.releaseInfoFailed(response.code))
+                    else -> FeedResult(AppUpdate.newestRelease(mapper.readTree(response.body.string()), includePrereleases = prerelease))
+                }
+            }
+        }.getOrElse {
+            SeyirLog.w(TAG, "Güncelleme denetlenemedi ($url)", it)
+            FeedResult(null, t.updateCheckFailed(it.message))
+        }
+
     internal suspend fun checkNow(manual: Boolean): String {
         if (!checkingNow.compareAndSet(false, true)) return I18n.current.upToDate(currentVersion)
         checking = true
         val t = I18n.current
         return try {
-            val message = runCatching {
-                val prerelease = AppUpdate.isPrerelease(currentVersion)
-                val project = URLEncoder.encode(REPOSITORY, StandardCharsets.UTF_8)
-                val request = Request.Builder()
-                    .url("${apiBaseUrl.trimEnd('/')}/projects/$project/releases?per_page=30")
-                    .header("Accept", "application/json")
-                    .build()
-                client().newCall(request).execute().use { response ->
+            val prerelease = AppUpdate.isPrerelease(currentVersion)
+            val project = URLEncoder.encode(REPOSITORY, StandardCharsets.UTF_8)
+            val feeds = buildList {
+                add(fetchFeed("${apiBaseUrl.trimEnd('/')}/projects/$project/releases?per_page=30", "application/json", prerelease, t))
+                githubApiBaseUrl?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }?.let { gh ->
+                    add(fetchFeed("$gh/repos/$GITHUB_REPOSITORY/releases?per_page=30", "application/vnd.github+json", prerelease, t))
+                }
+            }
+            val releases = feeds.mapNotNull { it.release }
+            val newer = releases.filter { AppUpdate.isNewer(it.version, currentVersion) }
+            val newestOrder = Comparator<AppRelease> { a, b ->
+                when {
+                    AppUpdate.isNewer(a.version, b.version) -> 1
+                    AppUpdate.isNewer(b.version, a.version) -> -1
+                    else -> 0
+                }
+            }
+            val readyRelease = newer.filter { AppUpdate.hasPlatformAsset(it) }.maxWithOrNull(newestOrder)
+            val pendingRelease = newer.maxWithOrNull(newestOrder)
+            val message = when {
+                readyRelease != null -> {
+                    if (readyVersion != readyRelease.version) clearStaged()
+                    available = readyRelease
+                    if (manual) dismissedVersion = null
+                    val installer = AppUpdate.installerFor(readyRelease)
                     when {
-                        response.code == 404 -> {
-                            available = null
-                            t.noReleaseYet
-                        }
-                        !response.isSuccessful -> t.releaseInfoFailed(response.code)
+                        installer == null -> t.releaseAnnounced(readyRelease.version)
+                        readyVersion == readyRelease.version -> t.releaseReady(readyRelease.version)
                         else -> {
-                            val json = mapper.readTree(response.body.string())
-                            val release = AppUpdate.newestRelease(json, includePrereleases = prerelease)
-                            when {
-                                release == null && json.isArray && json.isEmpty -> {
-                                    available = null
-                                    t.noReleaseYet
-                                }
-                                release == null || !AppUpdate.isNewer(release.version, currentVersion) -> {
-                                    available = null
-                                    clearStaged()
-                                    t.upToDate(currentVersion)
-                                }
-                                !AppUpdate.hasPlatformAsset(release) -> {
-                                    // Avoid notifying users while CI is still compiling and uploading packages
-                                    available = null
-                                    clearStaged()
-                                    if (manual) t.releaseBuilding(release.version) else t.upToDate(currentVersion)
-                                }
-                                else -> {
-                                    if (readyVersion != release.version) clearStaged()
-                                    available = release
-                                    if (manual) dismissedVersion = null
-                                    val installer = AppUpdate.installerFor(release)
-                                    when {
-                                        installer == null -> t.releaseAnnounced(release.version)
-                                        readyVersion == release.version -> t.releaseReady(release.version)
-                                        else -> {
-                                            if (autoCheckEnabled() || manual) startStaging(release)
-                                            t.releaseDownloading(release.version)
-                                        }
-                                    }
-                                }
-                            }
+                            if (autoCheckEnabled() || manual) startStaging(readyRelease)
+                            t.releaseDownloading(readyRelease.version)
                         }
                     }
                 }
-            }.getOrElse {
-                SeyirLog.w(TAG, "Güncelleme denetlenemedi", it)
-                t.updateCheckFailed(it.message)
+                pendingRelease != null -> {
+                    available = null
+                    clearStaged()
+                    if (manual) t.releaseBuilding(pendingRelease.version) else t.upToDate(currentVersion)
+                }
+                releases.isNotEmpty() -> {
+                    available = null
+                    clearStaged()
+                    t.upToDate(currentVersion)
+                }
+                feeds.any { it.error != null } -> feeds.firstNotNullOf { it.error }
+                else -> {
+                    available = null
+                    t.noReleaseYet
+                }
             }
             SeyirLog.i(TAG, message)
             message
@@ -230,8 +243,7 @@ class UpdateService internal constructor(
         }
 
         val part = File(dir, "$safeName.part")
-        val request = Request.Builder().url(installer.value).build()
-        client().newBuilder().callTimeout(30, TimeUnit.MINUTES).build().newCall(request).execute().use { response ->
+        client().newBuilder().callTimeout(30, TimeUnit.MINUTES).build().newCall(assetRequest(installer.value)).execute().use { response ->
             check(response.isSuccessful) { "HTTP ${response.code}" }
             response.body.byteStream().use { input -> part.outputStream().use { input.copyTo(it) } }
         }
@@ -310,10 +322,14 @@ class UpdateService internal constructor(
         }
     }
 
+    private fun assetRequest(url: String): Request =
+        Request.Builder().url(url).apply {
+            if (url.contains("://api.github.com/", ignoreCase = true)) header("Accept", "application/octet-stream")
+        }.build()
+
     /** Küçük bir sürüm dosyasını (özet listesi, imza) belleğe indirir; [limit]'i aşarsa hata verir. */
     private fun downloadSmall(url: String, limit: Long): ByteArray {
-        val request = Request.Builder().url(url).build()
-        client().newCall(request).execute().use { response ->
+        client().newCall(assetRequest(url)).execute().use { response ->
             check(response.isSuccessful) { "HTTP ${response.code}" }
             val body = response.body
             check(body.contentLength() <= limit) { "Dosya beklenenden büyük" }
@@ -326,11 +342,13 @@ class UpdateService internal constructor(
     companion object {
         private const val TAG = "UpdateService"
         private const val GITLAB_API_BASE = "https://gitlab.com/api/v4"
+        private const val GITHUB_API_BASE = "https://api.github.com"
         private const val CHECK_INTERVAL_MS = 30L * 60_000L
         private const val MAX_SUMS_BYTES = 64L * 1024
         private const val MAX_SIGNATURE_BYTES = 1024L
         /** Sürümlerin yayımlandığı depo. */
         const val REPOSITORY = "devadobe11/devuz"
+        const val GITHUB_REPOSITORY = "devadobe11-pixel/Devuz"
 
         private fun readEmbeddedVersion(): String =
             UpdateService::class.java.getResourceAsStream("/seyir/version.txt")

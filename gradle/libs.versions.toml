@@ -13,6 +13,12 @@ newpipe = "v0.26.3"
 compose = "1.12.2"
 coil = "3.3.0"
 jna = "5.15.0"
+agp = "9.2.1"
+compose-bom = "2026.12.00"
+tv-material = "1.1.0"
+media3 = "1.11.1"
+activity-compose = "1.12.4"
+core-ktx = "1.18.0"
 dex2jar = "2.4.28"
 
 [libraries]
@@ -30,8 +36,19 @@ coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 dex2jar-translator = { module = "de.femtopedia.dex2jar:dex-translator", version.ref = "dex2jar" }
 coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
+androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "core-ktx" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
+androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
+androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
+androidx-compose-icons = { module = "androidx.compose.material:material-icons-extended" }
+androidx-tv-material = { module = "androidx.tv:tv-material", version.ref = "tv-material" }
+media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+media3-exoplayer-hls = { module = "androidx.media3:media3-exoplayer-hls", version.ref = "media3" }
+media3-ui = { module = "androidx.media3:media3-ui", version.ref = "media3" }
+media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 compose = { id = "org.jetbrains.compose", version.ref = "compose" }
+android-application = { id = "com.android.application", version.ref = "agp" }

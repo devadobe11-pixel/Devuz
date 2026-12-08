@@ -32,31 +32,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Bir eklenti deposundaki (plugins.json) tek kayıt. */
-@JsonIgnoreProperties(ignoreUnknown = true)
-data class RepositoryPlugin(
-    val url: String,
-    val internalName: String,
-    val name: String? = null,
-    val version: Int = 0,
-    val status: Int = 1,
-    val description: String? = null,
-    val language: String? = null,
-    val iconUrl: String? = null,
-    val tvTypes: List<String> = emptyList(),
-    val authors: List<String> = emptyList(),
-    /** İsteğe bağlı: indirilen dosyanın sha256 özeti (küçük harfli onaltılık). Varsa kurulumda doğrulanır. */
-    val sha256: String? = null,
-)
-
-/** Okunmuş bir eklenti deposu. */
-data class PluginRepository(
-    /** Kullanıcının girdiği adres (ayarlarda bu saklanır). */
-    val url: String,
-    val name: String,
-    val description: String?,
-    val plugins: List<RepositoryPlugin>,
-)
+typealias RepositoryPlugin = seyir.shared.RepositoryPlugin
+typealias PluginRepository = seyir.shared.PluginRepository
 
 /** Toplu kurulumun sonucu: kurulanların adları ve kurulamayanların neden kurulamadığı. */
 data class InstallReport(val installed: List<String>, val failures: Map<String, String>)
@@ -589,41 +566,15 @@ class PluginManager(
         private const val DOWNLOAD_PARALLELISM = 3
         private const val MAX_REDIRECTS = 5
         private const val CLIENT_USER_AGENT = "okhttp/5.3.2"
-        private const val CLOUDSTREAM_REPO_SCHEME = "cloudstreamrepo://"
-        private const val SHORTCODE_BASE_URL = "https://cutt.ly"
-        private val SHORTCODE_PATTERN = Regex("^[A-Za-z0-9_-]+$")
-        private val WINDOWS_DRIVE = Regex("^[A-Za-z]:[\\\\/]")
+        private const val SHORTCODE_BASE_URL = seyir.shared.RepositorySpecs.SHORTCODE_BASE_URL
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
 
-        fun normalizeRepositoryInput(input: String): String {
-            val trimmed = input.trim()
-            if (trimmed.isEmpty()) return ""
-            val stripped = if (trimmed.startsWith(CLOUDSTREAM_REPO_SCHEME, ignoreCase = true)) {
-                trimmed.substring(CLOUDSTREAM_REPO_SCHEME.length).trim()
-            } else {
-                trimmed
-            }
-            if (stripped.startsWith("http://", true) || stripped.startsWith("https://", true) || stripped.startsWith("file:", true)) {
-                return stripped
-            }
-            if (stripped.startsWith("/") || stripped.startsWith("\\") || stripped.startsWith(".") || WINDOWS_DRIVE.containsMatchIn(stripped) || File(stripped).exists()) {
-                return stripped
-            }
-            return if (isShortcode(stripped)) stripped else "https://$stripped"
-        }
+        fun normalizeRepositoryInput(input: String): String = seyir.shared.RepositorySpecs.normalizeRepositoryInput(input)
 
-        fun isShortcode(value: String): Boolean = SHORTCODE_PATTERN.matches(value.trim())
+        fun isShortcode(value: String): Boolean = seyir.shared.RepositorySpecs.isShortcode(value)
         private val GITHUB_HOSTS = setOf("github.com", "raw.githubusercontent.com", "api.github.com", "objects.githubusercontent.com")
-        private val SHA256_HEX = Regex("^[0-9a-fA-F]{64}$")
 
-        /**
-         * İndirilen dosyanın özeti ([actual], küçük harfli onaltılık) depodaki değerle ([expected]) uyuşuyor mu.
-         * Depo özet vermediyse (null) denetim yoktur; verdiği değer geçerli bir sha256 değilse reddedilir.
-         */
-        fun checksumMatches(expected: String?, actual: String): Boolean {
-            val wanted = expected?.trim() ?: return true
-            return SHA256_HEX.matches(wanted) && wanted.equals(actual, ignoreCase = true)
-        }
+        fun checksumMatches(expected: String?, actual: String): Boolean = seyir.shared.RepositorySpecs.checksumMatches(expected, actual)
 
         private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
@@ -638,37 +589,12 @@ class PluginManager(
             return if (uri.host?.lowercase() in GITHUB_HOSTS) mapOf("Authorization" to "token $value") else emptyMap()
         }
 
-        /**
-         * Depo adresinin okunacağı yerler. GitHub depo adresinde sırayla: Seyir deposu (builds/repo.json),
-         * CloudStream depoları (master/main dalındaki repo.json), yalnız eklenti listesi (builds/plugins.json).
-         * Öteki adresler olduğu gibi kullanılır.
-         */
-        fun repositoryUrls(input: String): List<String> {
-            val trimmed = input.trim().trimEnd('/')
-            val github = Regex("""^https?://(?:www\.)?github\.com/([^/]+)/([^/]+?)(?:\.git)?(?:/.*)?$""").find(trimmed)
-            if (github != null) {
-                val (owner, repo) = github.destructured
-                val raw = "https://raw.githubusercontent.com/$owner/$repo"
-                return listOf("$raw/builds/repo.json", "$raw/master/repo.json", "$raw/main/repo.json", "$raw/builds/plugins.json")
-            }
-            val forgejo = if (!trimmed.contains("/raw/") && !trimmed.endsWith(".json", ignoreCase = true)) {
-                Regex("""^https?://(?:www\.)?(codeberg\.org|codefloe\.com)/([^/]+)/([^/]+?)(?:\.git)?(?:/.*)?$""").find(trimmed)
-            } else null
-            if (forgejo != null) {
-                val (host, owner, repo) = forgejo.destructured
-                val raw = "https://$host/$owner/$repo/raw/branch"
-                return listOf("$raw/builds/repo.json", "$raw/main/repo.json", "$raw/master/repo.json", "$raw/builds/plugins.json")
-            }
-            return listOf(trimmed)
-        }
+        fun repositoryUrls(input: String): List<String> = seyir.shared.RepositorySpecs.repositoryUrls(input)
 
         /** Dosya CloudStream'in Android eklentisi mi (zip içinde classes.dex). */
         fun isAndroidPlugin(file: File): Boolean =
             runCatching { java.util.zip.ZipFile(file).use { it.getEntry("classes.dex") != null } }.getOrDefault(false)
 
-        private fun safeFileName(name: String): String =
-            java.text.Normalizer.normalize(name.replace('ı', 'i'), java.text.Normalizer.Form.NFD)
-                .replace(Regex("""\p{M}+"""), "")
-                .replace(Regex("""[^A-Za-z0-9._-]"""), "_")
+        private fun safeFileName(name: String): String = seyir.shared.RepositorySpecs.safeFileName(name)
     }
 }

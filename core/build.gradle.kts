@@ -7,6 +7,7 @@ kotlin {
 }
 
 dependencies {
+    api(project(":shared"))
     // Eklentilerin derlenirken ve çalışırken gördüğü bütün API'ler buradan gelir
     api(libs.cloudstream.library)
     api(libs.nicehttp)

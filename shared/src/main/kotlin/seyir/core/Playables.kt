@@ -42,7 +42,7 @@ fun LoadResponse.playables(labels: EpisodeLabels = TurkishEpisodeLabels): List<P
     else -> emptyList()
 }
 
-internal fun List<com.lagradost.cloudstream3.Episode>.toPlayables(showName: String, labels: EpisodeLabels): List<Playable> =
+fun List<com.lagradost.cloudstream3.Episode>.toPlayables(showName: String, labels: EpisodeLabels): List<Playable> =
     sortedWith(compareBy({ it.season ?: 0 }, { it.episode ?: 0 }))
         .map { ep ->
             val label = buildString {

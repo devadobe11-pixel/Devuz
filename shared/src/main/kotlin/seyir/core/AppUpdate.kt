@@ -97,27 +97,41 @@ object AppUpdate {
     }
 
     /** Bu işletim sistemi için kurulum dosyası: Windows'ta .msi (yoksa .exe); öteki sistemlerde null (sürüm sayfası açılır). */
-    fun installerFor(release: AppRelease, windows: Boolean = AppDirs.isWindows): Map.Entry<String, String>? =
+    fun installerFor(release: AppRelease, windows: Boolean = isWindowsHost()): Map.Entry<String, String>? =
         if (!windows) null
         else release.assets.entries.firstOrNull { it.key.endsWith(".msi", ignoreCase = true) }
             ?: release.assets.entries.firstOrNull { it.key.endsWith(".exe", ignoreCase = true) }
+
+    /** Android TV APK asset for TV in-app update checks. */
+    fun androidApkFor(release: AppRelease): Map.Entry<String, String>? =
+        release.assets.entries.firstOrNull { it.key.endsWith(".apk", ignoreCase = true) }
 
     /** True once CI has attached at least one downloadable build package matching [osName]. */
     fun hasPlatformAsset(release: AppRelease, osName: String = System.getProperty("os.name").orEmpty()): Boolean {
         val keys = release.assets.keys
         return when {
             osName.contains("win", ignoreCase = true) -> installerFor(release, windows = true) != null
+            osName.contains("android", ignoreCase = true) -> androidApkFor(release) != null
             osName.contains("mac", ignoreCase = true) -> keys.any { it.endsWith(".dmg", ignoreCase = true) }
             else -> keys.any { key -> LINUX_ASSET_EXTENSIONS.any { key.endsWith(it, ignoreCase = true) } }
         }
     }
 
-    /** Checksum list asset attached alongside Windows installers. */
-    fun checksumAssetFor(release: AppRelease): Map.Entry<String, String>? =
-        release.assets.entries.firstOrNull { it.key == WINDOWS_SUMS_ASSET }
-            ?: release.assets.entries.firstOrNull { it.key == UpdateIntegrity.SUMS_ASSET }
+    /** Checksum list asset attached alongside Windows or Android TV installers. */
+    fun checksumAssetFor(release: AppRelease, android: Boolean = false): Map.Entry<String, String>? =
+        if (android) {
+            release.assets.entries.firstOrNull { it.key == ANDROID_SUMS_ASSET }
+                ?: release.assets.entries.firstOrNull { it.key == UpdateIntegrity.SUMS_ASSET }
+        } else {
+            release.assets.entries.firstOrNull { it.key == WINDOWS_SUMS_ASSET }
+                ?: release.assets.entries.firstOrNull { it.key == UpdateIntegrity.SUMS_ASSET }
+        }
+
+    private fun isWindowsHost(): Boolean =
+        System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
 
     private const val WINDOWS_SUMS_ASSET = "SHA256SUMS-windows.txt"
+    const val ANDROID_SUMS_ASSET = "SHA256SUMS-android-tv.txt"
     private val LINUX_ASSET_EXTENSIONS = listOf(".deb", ".rpm", ".AppImage", ".tar.gz")
 }
 

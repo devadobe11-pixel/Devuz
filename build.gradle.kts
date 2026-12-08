@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.compose) apply false
+    alias(libs.plugins.android.application) apply false
 }
 
 // org.json, core içindeki Android uygulamasından gelir (core/src/main/java/org/json); NiceHttp'nin

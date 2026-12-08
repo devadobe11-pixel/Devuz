@@ -25,4 +25,18 @@ dependencyResolutionManagement {
     }
 }
 
-include(":core", ":cli", ":app")
+include(":shared", ":core", ":cli", ":app")
+
+val hasAndroidSdk = sequenceOf(
+    System.getenv("ANDROID_HOME"),
+    System.getenv("ANDROID_SDK_ROOT"),
+    System.getenv("LOCALAPPDATA")?.let { "$it/Android/Sdk" },
+    System.getProperty("user.home")?.let { "$it/Library/Android/sdk" },
+    System.getProperty("user.home")?.let { "$it/Android/Sdk" },
+).any { !it.isNullOrBlank() && java.io.File(it).isDirectory } ||
+    java.io.File(rootDir, "local.properties").takeIf { it.isFile }?.readText()?.contains("sdk.dir=") == true ||
+    providers.gradleProperty("includeTv").orNull == "true"
+
+if (hasAndroidSdk) {
+    include(":tv")
+}

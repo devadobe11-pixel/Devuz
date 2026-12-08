@@ -1,0 +1,81 @@
+name: Android TV Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing release tag to attach Android TV APK to (empty = artifact only)"
+        required: false
+        default: ""
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-tv:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Determine ref and release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            echo "tag=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
+            echo "ref=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+            echo "ref=${{ github.ref }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.ref }}
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Accept Android SDK licenses
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run TV tests and build APK
+        env:
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > /tmp/devuz-release.jks
+            export ANDROID_KEYSTORE_PATH=/tmp/devuz-release.jks
+          fi
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain -PincludeTv=true :shared:test :tv:testDebugUnitTest :tv:assembleRelease
+
+      - name: Collect Android TV APK and SHA-256 sums
+        run: |
+          mkdir -p dist/android-tv
+          apk="$(find tv/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          cp "$apk" dist/android-tv/Devuz-tv.apk
+          (cd dist/android-tv && sha256sum Devuz-tv.apk > SHA256SUMS-android-tv.txt)
+          ls -lh dist/android-tv
+          cat dist/android-tv/SHA256SUMS-android-tv.txt
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: devuz-android-tv
+          path: dist/android-tv/*
+
+      - name: Attach Android TV APK to GitHub Release
+        if: steps.meta.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ steps.meta.outputs.tag }}" dist/android-tv/* --clobber

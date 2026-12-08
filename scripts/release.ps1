@@ -168,6 +168,8 @@ function Invoke-NodeUpload([string]$FilePath, [string]$PkgUrl) {
     $env:DEVUZ_UPLOAD_FILE = $FilePath
     $env:DEVUZ_UPLOAD_URL = $PkgUrl
     $env:DEVUZ_UPLOAD_TOKEN = $Token
+    $tmpScript = Join-Path ([System.IO.Path]::GetTempPath()) "devuz-upload-$PID.cjs"
+    $prevErr = $ErrorActionPreference
     try {
         $script = @'
 const fs = require("fs");
@@ -181,7 +183,7 @@ const req = https.request({
   path: url.pathname + url.search,
   method: "PUT",
   family: 4,
-  headers: { "PRIVATE-TOKEN": process.env.DEVUZ_UPLOAD_TOKEN, "Content-Length": stat.size },
+  headers: { "PRIVATE-TOKEN": process.env.DEVUZ_UPLOAD_TOKEN, "Content-Length": String(stat.size) },
 }, (res) => {
   let body = "";
   res.on("data", (c) => body += c);
@@ -191,12 +193,19 @@ const req = https.request({
     process.exit(1);
   });
 });
+req.setTimeout(0);
 req.on("error", (err) => { console.error(err.message); process.exit(1); });
-fs.createReadStream(file).pipe(req);
+const stream = fs.createReadStream(file);
+stream.on("error", (err) => { console.error(err.message); req.destroy(err); process.exit(1); });
+stream.pipe(req);
 '@
-        $out = & node -e $script 2>&1
-        return $out
+        [System.IO.File]::WriteAllText($tmpScript, $script, $utf8NoBom)
+        $ErrorActionPreference = 'Continue'
+        $out = & node $tmpScript 2>&1
+        return ($out | Out-String).Trim()
     } finally {
+        $ErrorActionPreference = $prevErr
+        Remove-Item $tmpScript -Force -ErrorAction SilentlyContinue
         Remove-Item Env:\DEVUZ_UPLOAD_FILE, Env:\DEVUZ_UPLOAD_URL, Env:\DEVUZ_UPLOAD_TOKEN -ErrorAction SilentlyContinue
     }
 }

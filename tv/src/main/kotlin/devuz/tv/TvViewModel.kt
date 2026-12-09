@@ -179,6 +179,9 @@ class TvViewModel(
     private var searchJob: Job? = null
     private var homeJob: Job? = null
     private var playJob: Job? = null
+    private var prefetchJob: Job? = null
+    @Volatile
+    private var prefetchedEpisode: Triple<String, List<ExtractorLink>, List<SubtitleFile>>? = null
 
     fun startup() {
         runtime.dohEnabled = storeState.settings.dnsOverHttps
@@ -402,24 +405,35 @@ class TvViewModel(
             statusMessage = "Provider '$provider' is unavailable."
             return false
         }
-        statusMessage = "Loading streams for ${playable.title}..."
-        val links = mutableListOf<ExtractorLink>()
-        val subs = mutableListOf<SubtitleFile>()
-        val ok = runCatching {
-            withContext(Dispatchers.IO) {
-                api.loadLinks(
-                    data = playable.data,
-                    isCasting = false,
-                    subtitleCallback = { synchronized(subs) { subs += it } },
-                    callback = { synchronized(links) { links += it } },
-                )
-            }
-        }.onFailure { statusMessage = it.message ?: "Stream extraction failed." }.isSuccess
-        if (!ok) return false
-        val playableLinks = links
-            .filter { it.url.startsWith("http://", true) || it.url.startsWith("https://", true) }
-            .sortedByDescending { qualityScore(it) }
-            .distinctBy { it.url }
+        val cacheKey = "$provider|${playable.data}"
+        val cached = prefetchedEpisode?.takeIf { it.first == cacheKey }
+        val playableLinks: List<ExtractorLink>
+        val subs: List<SubtitleFile>
+        if (cached != null) {
+            prefetchedEpisode = null
+            playableLinks = cached.second
+            subs = cached.third
+        } else {
+            statusMessage = "Loading streams for ${playable.title}..."
+            val links = mutableListOf<ExtractorLink>()
+            val foundSubs = mutableListOf<SubtitleFile>()
+            val ok = runCatching {
+                withContext(Dispatchers.IO) {
+                    api.loadLinks(
+                        data = playable.data,
+                        isCasting = false,
+                        subtitleCallback = { synchronized(foundSubs) { foundSubs += it } },
+                        callback = { synchronized(links) { links += it } },
+                    )
+                }
+            }.onFailure { statusMessage = it.message ?: "Stream extraction failed." }.isSuccess
+            if (!ok) return false
+            playableLinks = links
+                .filter { it.url.startsWith("http://", true) || it.url.startsWith("https://", true) }
+                .sortedByDescending { qualityScore(it) }
+                .distinctBy { it.url }
+            subs = foundSubs.distinctBy { it.url }
+        }
         if (playableLinks.isEmpty()) {
             statusMessage = "No playable HTTP/HLS streams found."
             return false
@@ -433,10 +447,37 @@ class TvViewModel(
             playable = playable,
             allItems = allItems,
             links = playableLinks,
-            subtitles = subs.distinctBy { it.url },
+            subtitles = subs,
             resumeMs = resumeMs,
         )
         return true
+    }
+
+    fun prefetchNextEpisode(current: TvPlaybackSession) {
+        val next = current.allItems.nextAfter(current.playable) ?: return
+        val cacheKey = "${current.provider}|${next.data}"
+        if (prefetchedEpisode?.first == cacheKey || prefetchJob?.isActive == true) return
+        val api = runtime.apis.firstOrNull { it.name == current.provider } ?: return
+        prefetchJob = scope.launch(Dispatchers.IO) {
+            val links = mutableListOf<ExtractorLink>()
+            val subs = mutableListOf<SubtitleFile>()
+            runCatching {
+                api.loadLinks(
+                    data = next.data,
+                    isCasting = false,
+                    subtitleCallback = { synchronized(subs) { subs += it } },
+                    callback = { synchronized(links) { links += it } },
+                )
+            }.onSuccess {
+                val filtered = links
+                    .filter { it.url.startsWith("http://", true) || it.url.startsWith("https://", true) }
+                    .sortedByDescending { qualityScore(it) }
+                    .distinctBy { it.url }
+                if (filtered.isNotEmpty()) {
+                    prefetchedEpisode = Triple(cacheKey, filtered, subs.distinctBy { it.url })
+                }
+            }
+        }
     }
 
     fun partyMediaFor(session: TvPlaybackSession): WatchPartyMedia {
@@ -444,6 +485,12 @@ class TvViewModel(
         val internalName = plugin?.file?.nameWithoutExtension ?: session.provider
         val repoUrl = storeState.settings.pluginSources[session.provider]
             ?: storeState.settings.pluginSources[internalName]
+            ?: loadedRepos.firstOrNull { repo ->
+                repo.plugins.any {
+                    it.internalName.equals(internalName, ignoreCase = true) ||
+                        (it.name ?: it.internalName).equals(session.provider, ignoreCase = true)
+                }
+            }?.url
         return WatchPartyMedia(
             pluginInternalName = internalName,
             provider = session.provider,
@@ -473,22 +520,23 @@ class TvViewModel(
 
     fun saveProgress(session: TvPlaybackSession, positionMs: Long, durationMs: Long) {
         val finished = durationMs > 0L && positionMs >= (durationMs * 0.9).toLong()
-        store.recordProgress(
-            TvWatchEntry(
-                provider = session.provider,
-                loadUrl = session.loadUrl,
-                showName = session.showName,
-                posterUrl = session.posterUrl,
-                itemTitle = session.playable.title,
-                itemData = session.playable.data,
-                season = session.playable.season,
-                episode = session.playable.episode,
-                positionMs = positionMs.coerceAtLeast(0L),
-                durationMs = durationMs.coerceAtLeast(0L),
-                finished = finished,
-            )
+        val entry = TvWatchEntry(
+            provider = session.provider,
+            loadUrl = session.loadUrl,
+            showName = session.showName,
+            posterUrl = session.posterUrl,
+            itemTitle = session.playable.title,
+            itemData = session.playable.data,
+            season = session.playable.season,
+            episode = session.playable.episode,
+            positionMs = positionMs.coerceAtLeast(0L),
+            durationMs = durationMs.coerceAtLeast(0L),
+            finished = finished,
         )
-        storeState = store.state
+        scope.launch(Dispatchers.IO) {
+            store.recordProgress(entry)
+            withContext(Dispatchers.Main) { storeState = store.state }
+        }
     }
 
     fun closePlayer() {

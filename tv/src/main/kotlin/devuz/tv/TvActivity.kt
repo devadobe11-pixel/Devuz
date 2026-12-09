@@ -19,6 +19,10 @@ import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.lagradost.cloudstream3.CommonActivity
 import devuz.tv.data.TvStore
 import devuz.tv.runtime.TvPluginRuntime
@@ -30,7 +34,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 
-class DevuzTvApp : Application()
+class DevuzTvApp : Application(), SingletonImageLoader.Factory {
+    lateinit var runtime: TvPluginRuntime
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        runtime = TvPluginRuntime(this)
+    }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { runtime.okHttp })) }
+            .build()
+}
 
 class TvActivity : ComponentActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -50,7 +67,7 @@ class TvActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         CommonActivity.setActivityInstance(this)
         val isTv = TvUpdateService.isTvDevice(this)
-        val runtime = TvPluginRuntime(this)
+        val runtime = (application as DevuzTvApp).runtime
         val store = TvStore(filesDir)
         updateService = TvUpdateService(this, runtime.okHttp, BuildConfig.VERSION_NAME)
         vm = TvViewModel(scope, runtime, store, updateService, isTvDevice = isTv).also { it.startup() }

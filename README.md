@@ -4,13 +4,13 @@
 
 > Clean desktop fork of [fatihozpolat/seyir](https://github.com/fatihozpolat/seyir) with a Minimalist Hunter Crimson theme, Windows borderless fullscreen (`F11`), expanded CloudStream `.cs3` desktop shims & `.dex` compatibility fixes, watch-history clearing, and an optional tip jar.
 
-**Devuz is a plugin-based desktop media app for Windows, macOS, and Linux.** You add CloudStream or Devuz plugin repositories, browse and search every enabled provider at once, and play movies, TV series and live channels in mpv or cast them to Google TV and Chromecast.
+**Devuz is a plugin-based media app for Windows, macOS, Linux, Android Phone, and Android TV.** You add CloudStream or Devuz plugin repositories, browse and search every enabled provider at once, watch synced Watch Parties with friends, and play movies, TV series and live channels in mpv/ExoPlayer or cast them to Google TV and Chromecast.
 
 Devuz ships with **no built-in sites or media** — it runs CloudStream-compatible repositories and `.cs3` / `.jar` plugins that you add yourself.
 
 ## Quick start (Add CloudStream or Devuz plugins in 3 steps)
 
-1. **Download:** Grab the Windows (`Devuz-*.exe` / `Devuz-windows-x64.zip`), macOS (`Devuz-*-macos-arm64.dmg` / `Devuz-*-macos-x64.dmg`), or Linux (`.deb` / `.rpm` / `devuz-linux-x64.tar.gz`) package from [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases) or [GitLab Releases](https://gitlab.com/devadobe11/devuz/-/releases). **mpv is bundled** on Windows.
+1. **Download:** Grab Windows (`Devuz-*.exe` / `Devuz-windows-x64.zip`), macOS (`Devuz-*-macos-arm64.dmg` / `Devuz-*-macos-x64.dmg`), Linux (`devuz-linux-x64.flatpak` / `.deb` / `.rpm` / `devuz-linux-x64.tar.gz`), or **Android Phone & Android TV (`Devuz.apk`)** from [GitHub Releases](https://github.com/devadobe11-pixel/Devuz/releases) or [GitLab Releases](https://gitlab.com/devadobe11/devuz/-/releases). **mpv is bundled** on Windows.
 2. **Paste a repository:** On first launch (or under **Plugins → Repositories**), paste any:
    - **CloudStream / Devuz GitHub repository URL** (`https://github.com/<user>/<repo>`)
    - **Direct `repo.json` or `plugins.json` URL**
@@ -19,6 +19,8 @@ Devuz ships with **no built-in sites or media** — it runs CloudStream-compatib
 
 ## Features
 
+- **Android Phone & Android TV (`Devuz.apk`).** Single adaptive APK (`minSdk 26`) with mobile touch controls (seek bar preview, double-tap & swipe seek/brightness/volume, Picture-in-Picture, embedded/external audio & subtitles), Android TV 5-way D-pad & media-key support, remote repo shortcodes, Encrypted DNS (`DoH`), and TLS SNI splitting.
+- **Watch Party.** Watch together across Desktop, Android Phone, and Android TV with 6-character room codes, Play/Pause/Seek sync, live chat, quick floating emoji reactions, and one-tap missing-plugin install.
 - **Search across providers.** One query runs against every enabled provider at once and results appear provider by
   provider as they arrive. A searchable provider filter narrows the search to one site.
 - **Home rows.** A featured banner and poster rows from the selected provider, plus a "Continue watching" row across all
@@ -61,7 +63,9 @@ Installers and portable builds are published on [GitHub Releases](https://github
 | macOS (M1–M4 Apple Silicon / Intel) | `Devuz-*-macos-arm64.dmg` (M-series) / `Devuz-*-macos-x64.dmg` (Intel) | Drag `Devuz.app` to Applications. Needs `mpv` (drag `mpv.app` from `mpv.io` to Applications, or `brew install mpv`). Unsigned: run `xattr -cr /Applications/Devuz.app` if blocked. |
 | Debian / Ubuntu | `.deb` | `sudo apt install ./devuz_*_amd64.deb` (declares `mpv` as a dependency) |
 | Fedora | `.rpm` | `sudo dnf install ./devuz-*.x86_64.rpm` (requires `mpv`, via RPM Fusion on Fedora) |
+| Flatpak (Linux) | `devuz-linux-x64.flatpak` | `flatpak install --user ./devuz-linux-x64.flatpak` and `flatpak run com.devuz.Devuz` |
 | Other Linux | `devuz-linux-x64.tar.gz` | Extract and launch the `bin/Devuz` executable. Install `mpv` with your package manager. |
+| Android Phone & Android TV | `Devuz.apk` | Sideload on Android 8.0+ (`minSdk 26`). Adaptive Touch UI on phones and Leanback D-pad UI on Android TV. |
 
 Windows and macOS packages are not code-signed: on Windows, choose **More info → Run anyway** if SmartScreen prompts; on macOS, drag `Devuz.app` to `/Applications` and run `xattr -cr /Applications/Devuz.app` if Gatekeeper reports it is damaged or blocked. On this fork, upstream automatic self-updates are disabled by default so custom fixes are not overwritten.
 
@@ -129,6 +133,7 @@ Requirements: JDK 21 (Gradle finds or downloads it through its toolchain) and gi
 ./gradlew :app:packageMsi :app:packageExe        # Windows packages
 ./gradlew :app:packageDmg                         # macOS package (on macOS)
 ./gradlew :app:packageDeb :app:packageRpm        # Linux packages (on Linux)
+./gradlew -PincludeTv=true :tv:assembleRelease    # Android Phone & TV APK
 ./gradlew :core:test                # unit tests (add -PmanualTests for tests that need network or windows)
 ```
 
@@ -189,8 +194,10 @@ After a change to the compatibility layer that plugins can see, run `./gradlew s
 ## Project layout
 
 ```
+shared/           multiplatform Watch Party protocol, DNS/TLS network helpers, repository & update models
 core/             plugin loader, Android/CloudStream look-alikes, network, relay, mpv, Cast, Cloudflare solver
-app/              Compose Desktop application (screens, library, downloads, plugin manager)
+app/              Compose Desktop application (screens, library, downloads, plugin manager, Watch Party)
+tv/               Android Phone + Android TV application (ExoPlayer, PiP, D-pad rail, Watch Party, repo shortcodes)
 cli/              command-line test tool
 plugin-template/  starter project for new plugins (example: KanalD)
 docs/             porting guide

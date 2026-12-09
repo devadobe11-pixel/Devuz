@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -753,11 +754,22 @@ private fun TvDetailScreen(vm: TvViewModel, detailScreen: TvScreen.Detail) {
                     val playTarget = savedEntry?.let { entry -> loaded.items.firstOrNull { it.data == entry.itemData } ?: primary } ?: primary
                     val resumeMs = if (savedEntry?.itemData == playTarget.data) savedEntry.positionMs else 0L
                     val bookmarked = vm.isBookmarked(detailScreen.provider, detailScreen.url)
+                    val isThisLoading = vm.loadingPlayData == playTarget.data
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         TvFocusButton(
                             onClick = { vm.playItem(detailScreen.provider, detailScreen.url, title, poster, playTarget, loaded.items, resumeMs) },
                             accent = true,
-                        ) { Text(if (resumeMs > 5000L) "Resume" else "Play") }
+                            enabled = vm.loadingPlayData == null,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (isThisLoading) {
+                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = TvColors.OnAccent)
+                                    Text("Loading...")
+                                } else {
+                                    Text(if (resumeMs > 5000L) "Resume" else "Play")
+                                }
+                            }
+                        }
                         TvFocusButton(
                             onClick = { vm.toggleBookmark(detailScreen.provider, detailScreen.url, title, poster, typeOf(resp)) },
                             selected = bookmarked,
@@ -768,6 +780,27 @@ private fun TvDetailScreen(vm: TvViewModel, detailScreen: TvScreen.Detail) {
                     TvFocusButton(onClick = { vm.backFromDetail() }) { Text("Back") }
                 }
             }
+        }
+
+        vm.loadingPlayLabel?.let { loadingText ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(TvColors.SurfaceHigh)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.5.dp, color = TvColors.Accent)
+                Text(loadingText, color = TvColors.Text, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TvFocusButton(onClick = { vm.cancelPlayLoading() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text("Cancel", fontSize = 12.sp)
+                }
+            }
+        }
+        if (vm.loadingPlayLabel == null) {
+            StatusBanner(vm.statusMessage)
         }
 
         if (loaded != null && loaded.items.size > 1) {
@@ -786,14 +819,22 @@ private fun TvDetailScreen(vm: TvViewModel, detailScreen: TvScreen.Detail) {
             val poster = resp?.posterUrl ?: detailScreen.fallbackPoster
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(visibleItems) { ep ->
+                    val epLoading = vm.loadingPlayData == ep.data
                     TvFocusButton(
                         onClick = { vm.playItem(detailScreen.provider, detailScreen.url, title, poster, ep, loaded.items, 0L) },
+                        selected = epLoading,
+                        enabled = vm.loadingPlayData == null || epLoading,
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     ) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(ep.title, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Text("Play", color = TvColors.TextSecondary, fontSize = 13.sp)
+                            if (epLoading) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = TvColors.OnAccent)
+                                Text("Loading...", color = TvColors.OnAccent, fontSize = 13.sp)
+                            } else {
+                                Text("Play", color = TvColors.TextSecondary, fontSize = 13.sp)
+                            }
                         }
                     }
                 }

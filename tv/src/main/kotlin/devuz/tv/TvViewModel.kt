@@ -110,6 +110,8 @@ class TvViewModel(
 
     var availableUpdate by mutableStateOf<AppRelease?>(null)
     var updatingApp by mutableStateOf(false)
+    var loadingPlayData by mutableStateOf<String?>(null)
+    var loadingPlayLabel by mutableStateOf<String?>(null)
 
     val httpClient: OkHttpClient get() = runtime.okHttp
     var playerSnapshotProvider: (() -> PlayerSyncSnapshot?)? = null
@@ -176,6 +178,7 @@ class TvViewModel(
 
     private var searchJob: Job? = null
     private var homeJob: Job? = null
+    private var playJob: Job? = null
 
     fun startup() {
         runtime.dohEnabled = storeState.settings.dnsOverHttps
@@ -324,9 +327,19 @@ class TvViewModel(
     }
 
     fun backFromDetail() {
+        cancelPlayLoading()
+        statusMessage = null
         screen = TvScreen.Browse
         detailLoaded = null
         detailError = null
+    }
+
+    fun cancelPlayLoading() {
+        playJob?.cancel()
+        playJob = null
+        loadingPlayData = null
+        loadingPlayLabel = null
+        statusMessage = null
     }
 
     fun playItem(
@@ -338,8 +351,20 @@ class TvViewModel(
         allItems: List<Playable> = listOf(playable),
         resumeMs: Long = 0L,
     ) {
-        scope.launch {
-            loadAndOpenPlayer(provider, loadUrl, showName, posterUrl, playable, allItems, resumeMs)
+        if (loadingPlayData == playable.data) return
+        playJob?.cancel()
+        loadingPlayData = playable.data
+        loadingPlayLabel = "Loading streams for ${playable.title}..."
+        statusMessage = null
+        playJob = scope.launch {
+            try {
+                loadAndOpenPlayer(provider, loadUrl, showName, posterUrl, playable, allItems, resumeMs)
+            } finally {
+                if (loadingPlayData == playable.data) {
+                    loadingPlayData = null
+                    loadingPlayLabel = null
+                }
+            }
         }
     }
 

@@ -3,6 +3,7 @@ package devuz.tv.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
 import android.view.KeyEvent as AndroidKeyEvent
@@ -47,6 +48,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,7 +80,6 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -137,19 +138,21 @@ fun TvPlayerScreen(
     var playerNotice by remember(session) { mutableStateOf<String?>(null) }
     var triedAutoSkip by remember(session) { mutableIntStateOf(0) }
     var useTextureSurface by remember { mutableStateOf(true) }
-    var renderedFrames by remember(session, linkIndex) { mutableIntStateOf(0) }
-    var videoCodec by remember(session, linkIndex) { mutableStateOf<String?>(null) }
-    var videoRes by remember(session, linkIndex) { mutableStateOf("") }
+    var renderedFrames by remember(session) { mutableIntStateOf(0) }
+    var videoCodec by remember(session) { mutableStateOf<String?>(null) }
+    var videoRes by remember(session) { mutableStateOf("") }
+    val currentLinkIndex by rememberUpdatedState(linkIndex)
     val playBtnFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
 
     val currentLink = session.links[linkIndex.coerceIn(0, session.links.lastIndex)]
 
     fun advanceOrWarn(reason: String) {
-        if (linkIndex + 1 < session.links.size && triedAutoSkip < session.links.size - 1) {
+        val idx = currentLinkIndex
+        if (idx + 1 < session.links.size && triedAutoSkip < session.links.size - 1) {
             triedAutoSkip += 1
-            val nextIdx = linkIndex + 1
-            playerNotice = "$reason — trying Source ${nextIdx + 1}..."
+            val nextIdx = idx + 1
+            playerNotice = "$reason — switching to Source ${nextIdx + 1}..."
             linkIndex = nextIdx
         } else {
             playerNotice = reason
@@ -190,11 +193,13 @@ fun TvPlayerScreen(
                 val videoGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
                 val hasSupportedVideo = videoGroups.isEmpty() || videoGroups.any { it.isSupported }
                 if (!hasSupportedVideo) {
-                    advanceOrWarn("Unsupported video codec on Source ${linkIndex + 1}")
+                    val fmt = runCatching { videoGroups.first().getTrackFormat(0) }.getOrNull()
+                    val desc = listOfNotNull(fmt?.codecs ?: fmt?.sampleMimeType, fmt?.takeIf { it.width > 0 }?.let { "${it.width}x${it.height}" }).joinToString(" ")
+                    advanceOrWarn("Unsupported video (${desc.ifBlank { "codec" }})")
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
-                advanceOrWarn("Source ${linkIndex + 1} failed (${error.errorCodeName})")
+                advanceOrWarn("Source ${currentLinkIndex + 1} failed (${error.errorCodeName})")
             }
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED && !party.isParticipant && session.allItems.nextAfter(session.playable) != null) {
@@ -212,12 +217,7 @@ fun TvPlayerScreen(
                 playerNotice = null
             }
             override fun onVideoCodecError(eventTime: AnalyticsListener.EventTime, videoCodecError: Exception) {
-                advanceOrWarn("Video decoder error (${videoCodec ?: "unknown"})")
-            }
-            override fun onVideoDisabled(eventTime: AnalyticsListener.EventTime, decoderCounters: DecoderCounters) {
-                if (renderedFrames == 0 && isPlaying) {
-                    playerNotice = "No active video output (${videoCodec ?: "audio only"})"
-                }
+                advanceOrWarn("Decoder error (${videoCodec ?: "video"})")
             }
         }
         exoPlayer.addListener(listener)
@@ -259,6 +259,9 @@ fun TvPlayerScreen(
     }
 
     LaunchedEffect(session, linkIndex, subIndex) {
+        renderedFrames = 0
+        videoCodec = null
+        videoRes = ""
         val link = session.links[linkIndex.coerceIn(0, session.links.lastIndex)]
         val headers = buildHttpHeaders(link)
         val dataSourceFactory = OkHttpDataSource.Factory(vm.httpClient)
@@ -319,15 +322,6 @@ fun TvPlayerScreen(
         if (showOverlay && activeMenu == null && !party.chatOpen && !scrubbing && isPlaying) {
             delay(4500L)
             showOverlay = false
-        }
-    }
-
-    LaunchedEffect(session, linkIndex, isPlaying, renderedFrames) {
-        if (renderedFrames == 0 && isPlaying) {
-            delay(4500L)
-            if (renderedFrames == 0 && exoPlayer.isPlaying) {
-                advanceOrWarn("Audio playing but 0 video frames rendered (${videoCodec ?: "unknown codec"})")
-            }
         }
     }
 
@@ -540,6 +534,12 @@ fun TvPlayerScreen(
                                 }
                             }
                             if (!isTv) {
+                                TvFocusButton(onClick = {
+                                    exoPlayer.pause()
+                                    openInExternalPlayer(context, currentLink, session.showName) {
+                                        playerNotice = "No external video player (e.g. VLC/MPV) found."
+                                    }
+                                }) { Text("External", fontSize = 12.sp) }
                                 TvFocusButton(onClick = onEnterPip) { Text("PiP", fontSize = 12.sp) }
                                 TvFocusButton(onClick = { forceLandscape = !forceLandscape }) {
                                     Text(if (forceLandscape) "Portrait" else "Landscape", fontSize = 12.sp)
@@ -741,6 +741,20 @@ private fun buildHttpHeaders(link: ExtractorLink): Map<String, String> = buildMa
     if (link.referer.isNotBlank() && keys.none { it.equals("Referer", ignoreCase = true) }) {
         put("Referer", link.referer)
     }
+}
+
+private fun openInExternalPlayer(context: Context, link: ExtractorLink, title: String, onMissing: () -> Unit) {
+    val headers = buildHttpHeaders(link)
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(Uri.parse(link.url), "video/*")
+        putExtra("title", title)
+        if (headers.isNotEmpty()) {
+            putExtra("headers", headers.entries.flatMap { listOf(it.key, it.value) }.toTypedArray())
+        }
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(Intent.createChooser(intent, "Play with...")) }
+        .onFailure { onMissing() }
 }
 
 private fun guessSubtitleMime(url: String): String = when {

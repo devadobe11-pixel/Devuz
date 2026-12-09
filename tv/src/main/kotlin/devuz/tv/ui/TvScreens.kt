@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -30,15 +33,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,39 +77,67 @@ import devuz.tv.TvScreen
 import devuz.tv.TvViewModel
 import devuz.tv.runtime.LoadedTvPlugin
 import seyir.shared.RepositoryPlugin
+import seyir.shared.WatchPartyRole
 import java.io.File
 
 @Composable
 fun DevuzTvRoot(
     vm: TvViewModel,
     appVersion: String,
+    inPipMode: Boolean = false,
     onLaunchVoice: () -> Unit,
     onInstallApk: (File) -> Unit,
+    onEnterPip: () -> Unit = {},
+    onSetFullscreen: (fullscreen: Boolean, forceLandscape: Boolean) -> Unit = { _, _ -> },
+    onShareText: (title: String, text: String) -> Unit = { _, _ -> },
+    onRegisterBackgroundPause: ((() -> Unit)?) -> Unit = {},
 ) {
-    val activePlayer = vm.playerSession
-    if (activePlayer != null) {
-        TvPlayerScreen(
-            session = activePlayer,
-            onProgress = { pos, dur -> vm.saveProgress(activePlayer, pos, dur) },
-            onNextEpisode = { vm.playNextEpisode(activePlayer) },
-            onClose = { vm.closePlayer() },
-        )
-        return
-    }
+    CompositionLocalProvider(LocalIsTv provides vm.isTvDevice) {
+        val activePlayer = vm.playerSession
+        if (activePlayer != null) {
+            TvPlayerScreen(
+                vm = vm,
+                session = activePlayer,
+                inPipMode = inPipMode,
+                onProgress = { pos, dur -> vm.saveProgress(activePlayer, pos, dur) },
+                onNextEpisode = { vm.playNextEpisode(activePlayer) },
+                onEnterPip = onEnterPip,
+                onSetFullscreen = onSetFullscreen,
+                onShareText = onShareText,
+                onRegisterBackgroundPause = onRegisterBackgroundPause,
+                onClose = { vm.closePlayer() },
+            )
+            return@CompositionLocalProvider
+        }
 
-    val currentScreen = vm.screen
-    if (currentScreen is TvScreen.Detail) {
-        BackHandler { vm.backFromDetail() }
-        TvDetailScreen(vm, currentScreen)
-        return
-    }
+        val currentScreen = vm.screen
+        if (currentScreen is TvScreen.Detail) {
+            BackHandler { vm.backFromDetail() }
+            TvDetailScreen(vm, currentScreen)
+            return@CompositionLocalProvider
+        }
 
-    if (vm.navTab != TvNavTab.Home) {
-        BackHandler { vm.selectTab(TvNavTab.Home) }
-    }
+        if (vm.navTab != TvNavTab.Home) {
+            BackHandler { vm.selectTab(TvNavTab.Home) }
+        }
 
+        if (vm.isTvDevice) {
+            TvRailLayout(vm, appVersion, onLaunchVoice, onInstallApk, onShareText)
+        } else {
+            PhoneNavLayout(vm, appVersion, onLaunchVoice, onInstallApk, onShareText)
+        }
+    }
+}
+
+@Composable
+private fun TvRailLayout(
+    vm: TvViewModel,
+    appVersion: String,
+    onLaunchVoice: () -> Unit,
+    onInstallApk: (File) -> Unit,
+    onShareText: (String, String) -> Unit,
+) {
     var railFocused by remember { mutableStateOf(false) }
-
     Box(modifier = Modifier.fillMaxSize().background(TvColors.Background)) {
         Row(modifier = Modifier.fillMaxSize()) {
             TvNavRail(
@@ -112,22 +151,11 @@ fun DevuzTvRoot(
 
             Box(modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 28.dp, vertical = 20.dp)) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    vm.statusMessage?.let { msg ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 12.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(TvColors.SurfaceHigh)
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        ) {
-                            Text(msg, color = TvColors.TextSecondary, fontSize = 13.sp)
-                        }
-                    }
-
+                    StatusBanner(vm.statusMessage)
                     when (vm.navTab) {
                         TvNavTab.Home -> TvHomeScreen(vm)
                         TvNavTab.Search -> TvSearchScreen(vm, onLaunchVoice)
+                        TvNavTab.WatchParty -> TvWatchPartyScreen(vm, onShareText)
                         TvNavTab.Continue -> TvContinueScreen(vm)
                         TvNavTab.MyList -> TvMyListScreen(vm)
                         TvNavTab.Plugins -> TvPluginsScreen(vm)
@@ -136,6 +164,133 @@ fun DevuzTvRoot(
                 }
             }
         }
+    }
+}
+
+private enum class PhoneTab(val label: String, val icon: ImageVector) {
+    Home("Home", Icons.Rounded.Home),
+    Search("Search", Icons.Rounded.Search),
+    Party("Party", Icons.Rounded.Group),
+    Library("Library", Icons.Rounded.Bookmark),
+    More("More", Icons.Rounded.Settings),
+}
+
+@Composable
+private fun PhoneNavLayout(
+    vm: TvViewModel,
+    appVersion: String,
+    onLaunchVoice: () -> Unit,
+    onInstallApk: (File) -> Unit,
+    onShareText: (String, String) -> Unit,
+) {
+    var librarySubTab by remember { mutableIntStateOf(0) } // 0 = Continue, 1 = My List
+    var moreSubTab by remember { mutableIntStateOf(0) } // 0 = Plugins, 1 = Settings
+    val activePhoneTab = when (vm.navTab) {
+        TvNavTab.Home -> PhoneTab.Home
+        TvNavTab.Search -> PhoneTab.Search
+        TvNavTab.WatchParty -> PhoneTab.Party
+        TvNavTab.Continue -> { librarySubTab = 0; PhoneTab.Library }
+        TvNavTab.MyList -> { librarySubTab = 1; PhoneTab.Library }
+        TvNavTab.Plugins -> { moreSubTab = 0; PhoneTab.More }
+        TvNavTab.Settings -> { moreSubTab = 1; PhoneTab.More }
+    }
+
+    Scaffold(
+        containerColor = TvColors.Background,
+        topBar = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(TvColors.Surface)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("DEVUZ", color = TvColors.Accent, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                vm.watchParty.code?.let { partyCode ->
+                    TvFocusButton(
+                        onClick = { vm.selectTab(TvNavTab.WatchParty) },
+                        accent = true,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    ) { Text(partyCode, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                }
+                IconButton(onClick = onLaunchVoice) {
+                    Icon(Icons.Rounded.Mic, contentDescription = "Voice Search", tint = TvColors.Text)
+                }
+            }
+        },
+        bottomBar = {
+            NavigationBar(containerColor = TvColors.Surface) {
+                PhoneTab.entries.forEach { tab ->
+                    val selected = activePhoneTab == tab
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = {
+                            when (tab) {
+                                PhoneTab.Home -> vm.selectTab(TvNavTab.Home)
+                                PhoneTab.Search -> vm.selectTab(TvNavTab.Search)
+                                PhoneTab.Party -> vm.selectTab(TvNavTab.WatchParty)
+                                PhoneTab.Library -> vm.selectTab(if (librarySubTab == 0) TvNavTab.Continue else TvNavTab.MyList)
+                                PhoneTab.More -> vm.selectTab(if (moreSubTab == 0) TvNavTab.Plugins else TvNavTab.Settings)
+                            }
+                        },
+                        icon = { Icon(tab.icon, contentDescription = tab.label, tint = if (selected) TvColors.Accent else TvColors.TextMuted) },
+                        label = {
+                            val badge = if (tab == PhoneTab.More && vm.availableUpdate != null) " •" else ""
+                            Text("${tab.label}$badge", fontSize = 11.sp, color = if (selected) TvColors.Text else TvColors.TextMuted)
+                        },
+                        colors = NavigationBarItemDefaults.colors(indicatorColor = TvColors.SurfaceHigh),
+                    )
+                }
+            }
+        },
+    ) { innerPadding ->
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 14.dp, vertical = 12.dp)) {
+            StatusBanner(vm.statusMessage)
+            when (activePhoneTab) {
+                PhoneTab.Home -> TvHomeScreen(vm)
+                PhoneTab.Search -> TvSearchScreen(vm, onLaunchVoice)
+                PhoneTab.Party -> TvWatchPartyScreen(vm, onShareText)
+                PhoneTab.Library -> Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TvFocusButton(onClick = { librarySubTab = 0; vm.selectTab(TvNavTab.Continue) }, selected = librarySubTab == 0) {
+                            Text("Continue", fontSize = 13.sp)
+                        }
+                        TvFocusButton(onClick = { librarySubTab = 1; vm.selectTab(TvNavTab.MyList) }, selected = librarySubTab == 1) {
+                            Text("My List", fontSize = 13.sp)
+                        }
+                    }
+                    if (librarySubTab == 0) TvContinueScreen(vm) else TvMyListScreen(vm)
+                }
+                PhoneTab.More -> Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TvFocusButton(onClick = { moreSubTab = 0; vm.selectTab(TvNavTab.Plugins) }, selected = moreSubTab == 0) {
+                            Text("Plugins", fontSize = 13.sp)
+                        }
+                        TvFocusButton(onClick = { moreSubTab = 1; vm.selectTab(TvNavTab.Settings) }, selected = moreSubTab == 1) {
+                            Text(if (vm.availableUpdate != null) "Settings •" else "Settings", fontSize = 13.sp)
+                        }
+                    }
+                    if (moreSubTab == 0) TvPluginsScreen(vm) else TvSettingsScreen(vm, appVersion, onInstallApk)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusBanner(message: String?) {
+    if (message == null) return
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(TvColors.SurfaceHigh)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Text(message, color = TvColors.TextSecondary, fontSize = 13.sp)
     }
 }
 
@@ -159,7 +314,7 @@ private fun TvNavRail(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = if (expanded) "DEVUZ TV" else "D",
+            text = if (expanded) "DEVUZ" else "D",
             color = TvColors.Accent,
             fontSize = 18.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -179,6 +334,7 @@ private fun TvNavRail(
         val items: List<Pair<TvNavTab, ImageVector>> = listOf(
             TvNavTab.Home to Icons.Rounded.Home,
             TvNavTab.Search to Icons.Rounded.Search,
+            TvNavTab.WatchParty to Icons.Rounded.Group,
             TvNavTab.Continue to Icons.Rounded.History,
             TvNavTab.MyList to Icons.Rounded.Bookmark,
             TvNavTab.Plugins to Icons.Rounded.Extension,
@@ -208,7 +364,7 @@ private fun TvHomeScreen(vm: TvViewModel) {
     val history = vm.storeState.history.filterNot { it.finished }
     if (vm.enabledApis.isEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 24.dp)) {
-            Text("Welcome to Devuz TV", color = TvColors.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Welcome to Devuz", color = TvColors.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text(
                 "No plugins installed yet. Add a CloudStream repository using a quick numeric shortcode (like 3737) or a GitHub repo URL.",
                 color = TvColors.TextSecondary,
@@ -338,6 +494,173 @@ private fun TvSearchScreen(vm: TvViewModel, onLaunchVoice: () -> Unit) {
 }
 
 @Composable
+private fun TvWatchPartyScreen(vm: TvViewModel, onShareText: (String, String) -> Unit) {
+    val party = vm.watchParty
+    var codeDraft by remember { mutableStateOf("") }
+    var nickDraft by remember(vm.storeState.settings.watchPartyNickname) {
+        mutableStateOf(vm.storeState.settings.watchPartyNickname)
+    }
+
+    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { Text("Watch Party", color = TvColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+        item {
+            Text(
+                "Watch synced movies & episodes together across Android Phone, Android TV, Windows, macOS, and Linux. To host, start any video and tap Watch Party in the player.",
+                color = TvColors.TextSecondary,
+                fontSize = 14.sp,
+            )
+        }
+
+        party.pendingPluginInstall?.let { pending ->
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(TvColors.SurfaceHigh)
+                        .border(2.dp, TvColors.Accent, RoundedCornerShape(12.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("Install Host Plugin?", color = TvColors.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Room ${pending.code} uses \"${pending.pluginName}\" from:\n${pending.repoUrl}",
+                        color = TvColors.TextSecondary,
+                        fontSize = 13.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvFocusButton(onClick = { party.confirmPendingPluginInstall() }, accent = true) {
+                            Text("Trust Repo & Install")
+                        }
+                        TvFocusButton(onClick = { party.dismissPendingPluginInstall() }) { Text("Cancel") }
+                    }
+                }
+            }
+        }
+
+        if (party.active) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(TvColors.Surface)
+                        .border(1.dp, TvColors.Accent, RoundedCornerShape(12.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        "Room ${party.code.orEmpty()} · ${if (party.role == WatchPartyRole.Host) "Hosting" else "Joined"}",
+                        color = TvColors.Text,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    party.media?.let {
+                        Text("${it.showName} — ${it.episodeTitle}", color = TvColors.TextSecondary, fontSize = 14.sp)
+                    }
+                    Text(
+                        "Members (${party.members.size}): ${party.members.joinToString { m -> m.name }.ifBlank { "Connected" }}",
+                        color = TvColors.TextMuted,
+                        fontSize = 13.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (!LocalIsTv.current && party.code != null) {
+                            TvFocusButton(
+                                onClick = { onShareText("Devuz Watch Party", "Join my Devuz Watch Party room: ${party.code}") },
+                                accent = true,
+                            ) { Text("Share Code") }
+                        }
+                        if (party.joinStreamError != null) {
+                            TvFocusButton(onClick = { party.retryParticipantStream() }, accent = true) {
+                                Text("Retry Stream")
+                            }
+                        }
+                        TvFocusButton(onClick = { party.close() }, danger = true) {
+                            Text(if (party.isHost) "End Party" else "Leave Party")
+                        }
+                    }
+                }
+            }
+        } else {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(TvColors.Surface)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("Join a Room", color = TvColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = codeDraft,
+                            onValueChange = { codeDraft = it.uppercase().take(7) },
+                            singleLine = true,
+                            placeholder = { Text("ABC-123", color = TvColors.TextMuted) },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { party.joinRoom(codeDraft) }),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = TvColors.Accent,
+                                unfocusedBorderColor = TvColors.Outline,
+                                focusedTextColor = TvColors.Text,
+                                unfocusedTextColor = TvColors.Text,
+                                focusedContainerColor = TvColors.Background,
+                                unfocusedContainerColor = TvColors.Background,
+                            ),
+                            modifier = Modifier.weight(1f),
+                        )
+                        TvFocusButton(
+                            onClick = { party.joinRoom(codeDraft) },
+                            accent = true,
+                            enabled = !party.busy && codeDraft.isNotBlank(),
+                        ) { Text(if (party.busy) "Joining..." else "Join") }
+                    }
+                }
+            }
+        }
+
+        party.statusNote?.let { note ->
+            item { Text(note, color = TvColors.TextSecondary, fontSize = 13.sp) }
+        }
+        (party.joinStreamError ?: party.error)?.let { err ->
+            item { Text(err, color = TvColors.Danger, fontSize = 13.sp) }
+        }
+
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(TvColors.Surface)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Your Display Name", color = TvColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = nickDraft,
+                        onValueChange = { nickDraft = it },
+                        singleLine = true,
+                        placeholder = { Text("Android Guest", color = TvColors.TextMuted) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = TvColors.Accent,
+                            unfocusedBorderColor = TvColors.Outline,
+                            focusedTextColor = TvColors.Text,
+                            unfocusedTextColor = TvColors.Text,
+                            focusedContainerColor = TvColors.Background,
+                            unfocusedContainerColor = TvColors.Background,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                    TvFocusButton(onClick = { vm.updateWatchPartyNickname(nickDraft) }) { Text("Save") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun TvContinueScreen(vm: TvViewModel) {
     val entries = vm.storeState.history.filterNot { it.finished }
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -382,19 +705,29 @@ private fun TvMyListScreen(vm: TvViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TvDetailScreen(vm: TvViewModel, detailScreen: TvScreen.Detail) {
     val loaded = vm.detailLoaded
     val resp = loaded?.response
     var selectedSeason by remember(resp) { mutableStateOf<Int?>(null) }
+    val isTv = LocalIsTv.current
+    val poster = resp?.posterUrl ?: detailScreen.fallbackPoster
+    val title = resp?.name ?: detailScreen.fallbackTitle
 
-    Column(modifier = Modifier.fillMaxSize().background(TvColors.Background).padding(32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            val poster = resp?.posterUrl ?: detailScreen.fallbackPoster
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(TvColors.Background)
+            .let { if (isTv) it else it.statusBarsPadding() }
+            .padding(if (isTv) 32.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(if (isTv) 24.dp else 14.dp)) {
             Box(
                 modifier = Modifier
-                    .width(180.dp)
-                    .height(270.dp)
+                    .width(if (isTv) 180.dp else 110.dp)
+                    .height(if (isTv) 270.dp else 165.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(TvColors.Surface)
                     .border(1.dp, TvColors.Outline, RoundedCornerShape(12.dp)),
@@ -403,24 +736,23 @@ private fun TvDetailScreen(vm: TvViewModel, detailScreen: TvScreen.Detail) {
                     AsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(resp?.name ?: detailScreen.fallbackTitle, color = TvColors.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                Text(detailScreen.provider, color = TvColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, color = TvColors.Text, fontSize = if (isTv) 28.sp else 20.sp, fontWeight = FontWeight.Bold)
+                Text(detailScreen.provider, color = TvColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 resp?.plot?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, color = TvColors.TextSecondary, fontSize = 14.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    Text(it, color = TvColors.TextSecondary, fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 }
                 if (vm.detailLoading) {
-                    Text("Loading...", color = TvColors.TextMuted, fontSize = 15.sp)
+                    Text("Loading...", color = TvColors.TextMuted, fontSize = 14.sp)
                 } else if (vm.detailError != null) {
-                    Text(vm.detailError!!, color = TvColors.Danger, fontSize = 15.sp)
+                    Text(vm.detailError!!, color = TvColors.Danger, fontSize = 14.sp)
                 } else if (loaded != null && loaded.items.isNotEmpty()) {
                     val primary = loaded.items.first()
                     val savedEntry = vm.storeState.history.firstOrNull { it.provider == detailScreen.provider && it.loadUrl == detailScreen.url && !it.finished }
                     val playTarget = savedEntry?.let { entry -> loaded.items.firstOrNull { it.data == entry.itemData } ?: primary } ?: primary
                     val resumeMs = if (savedEntry?.itemData == playTarget.data) savedEntry.positionMs else 0L
-                    val title = resp?.name ?: detailScreen.fallbackTitle
                     val bookmarked = vm.isBookmarked(detailScreen.provider, detailScreen.url)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         TvFocusButton(
                             onClick = { vm.playItem(detailScreen.provider, detailScreen.url, title, poster, playTarget, loaded.items, resumeMs) },
                             accent = true,
@@ -606,7 +938,7 @@ private fun TvPluginsScreen(vm: TvViewModel) {
                         installed = installedMatch != null,
                         hasUpdate = hasUpdate,
                         busy = vm.pluginBusy == entry.internalName,
-                        onInstall = { vm.installPlugin(entry) },
+                        onInstall = { vm.installPlugin(entry, repo.url) },
                         onDelete = { installedMatch?.let { confirmDelete = it } },
                     )
                 }
@@ -651,7 +983,7 @@ private fun PluginOfferRow(
 private fun TvSettingsScreen(vm: TvViewModel, appVersion: String, onInstallApk: (File) -> Unit) {
     val settings = vm.storeState.settings
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Settings · Devuz TV $appVersion", color = TvColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("Settings · Devuz $appVersion", color = TvColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         TvFocusButton(onClick = { vm.checkAppUpdates() }, accent = vm.availableUpdate != null) {
             Text(vm.availableUpdate?.let { "Update available: ${it.version} (Refresh)" } ?: "Check for Updates")
         }

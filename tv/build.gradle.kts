@@ -20,7 +20,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "devuz.tv"
+        applicationId = "com.devuz.app"
         minSdk = 26
         targetSdk = 34
         versionCode = computedVersionCode

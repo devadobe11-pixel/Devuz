@@ -16,10 +16,13 @@ import devuz.tv.data.TvBookmark
 import devuz.tv.data.TvStateFile
 import devuz.tv.data.TvStore
 import devuz.tv.data.TvWatchEntry
+import devuz.tv.runtime.AndroidWatchPartyService
 import devuz.tv.runtime.LoadedTvPlugin
+import devuz.tv.runtime.PlayerSyncSnapshot
 import devuz.tv.runtime.TvPluginRuntime
 import devuz.tv.runtime.TvUpdateService
 import devuz.tv.runtime.TvUsagePing
+import devuz.tv.runtime.WatchPartyHostCallbacks
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,11 +38,14 @@ import seyir.core.nextAfter
 import seyir.core.playables
 import seyir.shared.PluginRepository
 import seyir.shared.RepositoryPlugin
+import seyir.shared.WatchPartyMedia
+import seyir.shared.WatchPartyProtocol
 import java.io.File
 
 enum class TvNavTab(val label: String) {
     Home("Home"),
     Search("Search"),
+    WatchParty("Party"),
     Continue("Continue"),
     MyList("My List"),
     Plugins("Plugins"),
@@ -72,6 +78,7 @@ class TvViewModel(
     private val runtime: TvPluginRuntime,
     private val store: TvStore,
     private val updateService: TvUpdateService,
+    val isTvDevice: Boolean = false,
 ) {
     var navTab by mutableStateOf(TvNavTab.Home)
     var screen by mutableStateOf<TvScreen>(TvScreen.Browse)
@@ -103,6 +110,64 @@ class TvViewModel(
     var availableUpdate by mutableStateOf<AppRelease?>(null)
     var updatingApp by mutableStateOf(false)
 
+    var playerSnapshotProvider: (() -> PlayerSyncSnapshot?)? = null
+    var playerParticipantApplier: ((paused: Boolean, speed: Double, seekToSec: Double?) -> Unit)? = null
+
+    val watchParty: AndroidWatchPartyService = AndroidWatchPartyService(
+        scope = scope,
+        client = runtime.okHttp,
+        host = object : WatchPartyHostCallbacks {
+            override fun nickname(): String = storeState.settings.watchPartyNickname
+            override fun serverUrl(): String = storeState.settings.watchPartyServerUrl
+            override fun knownRepositories(): List<String> = storeState.settings.repositories
+            override fun hasProvider(providerName: String): Boolean =
+                runtime.apis.any { it.name.equals(providerName, ignoreCase = true) }
+
+            override suspend fun installPluginFromRepo(internalName: String, repoUrl: String) {
+                val repo = runtime.fetchRepository(repoUrl)
+                val entry = repo.plugins.firstOrNull { it.internalName == internalName }
+                    ?: repo.plugins.firstOrNull { (it.name ?: it.internalName).equals(internalName, ignoreCase = true) }
+                    ?: error("Plugin \"$internalName\" not found in $repoUrl")
+                val loaded = runtime.installOrUpdate(entry)
+                withContext(Dispatchers.Main) {
+                    recordPluginOrigin(entry.internalName, loaded.apis.map { it.name }, repo.url)
+                    updateStore { cur ->
+                        cur.copy(settings = cur.settings.copy(repositories = (cur.settings.repositories + repo.url).distinct()))
+                    }
+                    mergeLoadedRepo(repo)
+                    refreshProvidersState()
+                }
+            }
+
+            override suspend fun openRoomMedia(media: WatchPartyMedia, startSec: Double) {
+                val api = runtime.apis.firstOrNull { it.name.equals(media.provider, ignoreCase = true) }
+                    ?: error("Provider '${media.provider}' is not installed.")
+                val resp = withContext(Dispatchers.IO) { api.load(media.loadUrl) }
+                    ?: error("Could not load ${media.showName}")
+                val items = resp.playables(TvEpisodeLabels)
+                val target = WatchPartyProtocol.pickPlayable(items, media)
+                    ?: error("No playable episode found.")
+                val resumeMs = (startSec * 1000.0).toLong().coerceAtLeast(0L)
+                val ok = loadAndOpenPlayer(
+                    provider = api.name,
+                    loadUrl = media.loadUrl,
+                    showName = resp.name,
+                    posterUrl = resp.posterUrl ?: media.posterUrl,
+                    playable = target,
+                    allItems = items,
+                    resumeMs = resumeMs,
+                )
+                if (!ok) error(statusMessage ?: "No playable HTTP/HLS streams found.")
+            }
+
+            override fun currentSnapshot(): PlayerSyncSnapshot? = playerSnapshotProvider?.invoke()
+
+            override fun applyParticipantState(paused: Boolean, speed: Double, seekToSec: Double?) {
+                playerParticipantApplier?.invoke(paused, speed, seekToSec)
+            }
+        },
+    )
+
     private var searchJob: Job? = null
     private var homeJob: Job? = null
 
@@ -112,7 +177,7 @@ class TvViewModel(
             refreshProvidersState()
             if (storeState.settings.repositories.isNotEmpty()) refreshRepositories(quiet = true)
             if (storeState.settings.shareAnonymousUsage) {
-                TvUsagePing.send(storeState.settings.installId, updateService.currentVersion, runtime.okHttp)
+                TvUsagePing.send(storeState.settings.installId, updateService.currentVersion, runtime.okHttp, isTvDevice)
             }
             if (storeState.settings.checkAppUpdates) {
                 availableUpdate = updateService.checkLatest()
@@ -203,6 +268,7 @@ class TvViewModel(
         val lower = clean.lowercase()
         when {
             lower in setOf("home", "go home") -> selectTab(TvNavTab.Home)
+            lower in setOf("party", "watch party") -> selectTab(TvNavTab.WatchParty)
             lower in setOf("continue", "continue watching", "resume") -> selectTab(TvNavTab.Continue)
             lower in setOf("my list", "watchlist", "bookmarks") -> selectTab(TvNavTab.MyList)
             lower in setOf("plugins", "addons", "extensions") -> selectTab(TvNavTab.Plugins)
@@ -264,47 +330,79 @@ class TvViewModel(
         allItems: List<Playable> = listOf(playable),
         resumeMs: Long = 0L,
     ) {
+        scope.launch {
+            loadAndOpenPlayer(provider, loadUrl, showName, posterUrl, playable, allItems, resumeMs)
+        }
+    }
+
+    private suspend fun loadAndOpenPlayer(
+        provider: String,
+        loadUrl: String,
+        showName: String,
+        posterUrl: String?,
+        playable: Playable,
+        allItems: List<Playable>,
+        resumeMs: Long,
+    ): Boolean {
         val api = runtime.apis.firstOrNull { it.name == provider }
         if (api == null) {
             statusMessage = "Provider '$provider' is unavailable."
-            return
+            return false
         }
         statusMessage = "Loading streams for ${playable.title}..."
-        scope.launch {
-            val links = mutableListOf<ExtractorLink>()
-            val subs = mutableListOf<SubtitleFile>()
-            val ok = runCatching {
-                withContext(Dispatchers.IO) {
-                    api.loadLinks(
-                        data = playable.data,
-                        isCasting = false,
-                        subtitleCallback = { synchronized(subs) { subs += it } },
-                        callback = { synchronized(links) { links += it } },
-                    )
-                }
-            }.onFailure { statusMessage = it.message ?: "Stream extraction failed." }.isSuccess
-            if (!ok) return@launch
-            val playableLinks = links
-                .filter { it.url.startsWith("http://", true) || it.url.startsWith("https://", true) }
-                .sortedByDescending { qualityScore(it) }
-                .distinctBy { it.url }
-            if (playableLinks.isEmpty()) {
-                statusMessage = "No playable HTTP/HLS streams found."
-                return@launch
+        val links = mutableListOf<ExtractorLink>()
+        val subs = mutableListOf<SubtitleFile>()
+        val ok = runCatching {
+            withContext(Dispatchers.IO) {
+                api.loadLinks(
+                    data = playable.data,
+                    isCasting = false,
+                    subtitleCallback = { synchronized(subs) { subs += it } },
+                    callback = { synchronized(links) { links += it } },
+                )
             }
-            statusMessage = null
-            playerSession = TvPlaybackSession(
-                provider = provider,
-                loadUrl = loadUrl,
-                showName = showName,
-                posterUrl = posterUrl,
-                playable = playable,
-                allItems = allItems,
-                links = playableLinks,
-                subtitles = subs.distinctBy { it.url },
-                resumeMs = resumeMs,
-            )
+        }.onFailure { statusMessage = it.message ?: "Stream extraction failed." }.isSuccess
+        if (!ok) return false
+        val playableLinks = links
+            .filter { it.url.startsWith("http://", true) || it.url.startsWith("https://", true) }
+            .sortedByDescending { qualityScore(it) }
+            .distinctBy { it.url }
+        if (playableLinks.isEmpty()) {
+            statusMessage = "No playable HTTP/HLS streams found."
+            return false
         }
+        statusMessage = null
+        playerSession = TvPlaybackSession(
+            provider = provider,
+            loadUrl = loadUrl,
+            showName = showName,
+            posterUrl = posterUrl,
+            playable = playable,
+            allItems = allItems,
+            links = playableLinks,
+            subtitles = subs.distinctBy { it.url },
+            resumeMs = resumeMs,
+        )
+        return true
+    }
+
+    fun partyMediaFor(session: TvPlaybackSession): WatchPartyMedia {
+        val plugin = runtime.plugins.firstOrNull { p -> p.apis.any { it.name == session.provider } }
+        val internalName = plugin?.file?.nameWithoutExtension ?: session.provider
+        val repoUrl = storeState.settings.pluginSources[session.provider]
+            ?: storeState.settings.pluginSources[internalName]
+        return WatchPartyMedia(
+            pluginInternalName = internalName,
+            provider = session.provider,
+            repoUrl = repoUrl,
+            loadUrl = session.loadUrl,
+            showName = session.showName,
+            posterUrl = session.posterUrl,
+            episodeUrl = session.playable.data,
+            episodeTitle = session.playable.title,
+            season = session.playable.season,
+            episode = session.playable.episode,
+        )
     }
 
     fun playNextEpisode(current: TvPlaybackSession) {
@@ -341,6 +439,7 @@ class TvViewModel(
     }
 
     fun closePlayer() {
+        watchParty.close()
         playerSession = null
     }
 
@@ -396,12 +495,16 @@ class TvViewModel(
         }
     }
 
-    fun installPlugin(entry: RepositoryPlugin) {
+    fun installPlugin(entry: RepositoryPlugin, repoUrl: String? = null) {
         pluginBusy = entry.internalName
         statusMessage = "Installing ${entry.name ?: entry.internalName}..."
         scope.launch {
             runCatching { runtime.installOrUpdate(entry) }
                 .onSuccess { loaded ->
+                    val resolvedRepo = repoUrl ?: loadedRepos.firstOrNull { r -> r.plugins.any { it.internalName == entry.internalName } }?.url
+                    if (!resolvedRepo.isNullOrBlank()) {
+                        recordPluginOrigin(entry.internalName, loaded.apis.map { it.name }, resolvedRepo)
+                    }
                     refreshProvidersState()
                     statusMessage = "Installed ${loaded.manifest.name ?: entry.internalName}."
                     pluginBusy = null
@@ -410,6 +513,15 @@ class TvViewModel(
                     statusMessage = err.message ?: "Install failed."
                     pluginBusy = null
                 }
+        }
+    }
+
+    private fun recordPluginOrigin(internalName: String, apiNames: List<String>, repoUrl: String) {
+        updateStore { cur ->
+            val updated = cur.settings.pluginSources.toMutableMap()
+            updated[internalName] = repoUrl
+            apiNames.forEach { updated[it] = repoUrl }
+            cur.copy(settings = cur.settings.copy(pluginSources = updated))
         }
     }
 
@@ -439,19 +551,23 @@ class TvViewModel(
         updateStore { cur -> cur.copy(settings = cur.settings.copy(checkAppUpdates = !cur.settings.checkAppUpdates)) }
     }
 
+    fun updateWatchPartyNickname(name: String) {
+        updateStore { cur -> cur.copy(settings = cur.settings.copy(watchPartyNickname = name.take(28))) }
+    }
+
     fun checkAppUpdates() {
         scope.launch {
-            statusMessage = "Checking for Devuz TV updates..."
+            statusMessage = "Checking for Devuz updates..."
             val found = updateService.checkLatest()
             availableUpdate = found
-            statusMessage = if (found != null) "Update ${found.version} ready to install." else "Devuz TV is up to date (${updateService.currentVersion})."
+            statusMessage = if (found != null) "Update ${found.version} ready to install." else "Devuz is up to date (${updateService.currentVersion})."
         }
     }
 
     fun downloadAndLaunchUpdate(onReadyToInstall: (File) -> Unit) {
         val rel = availableUpdate ?: return
         updatingApp = true
-        statusMessage = "Downloading Devuz TV ${rel.version}..."
+        statusMessage = "Downloading Devuz ${rel.version}..."
         scope.launch {
             runCatching { updateService.downloadAndVerifyApk(rel) }
                 .onSuccess { apk ->

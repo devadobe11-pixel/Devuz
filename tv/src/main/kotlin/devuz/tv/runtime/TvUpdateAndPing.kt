@@ -2,6 +2,7 @@ package devuz.tv.runtime
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
@@ -23,10 +24,11 @@ object TvUsagePing {
     private const val ENDPOINT = "https://devuz-watch-party.devuz-watch-party.workers.dev/ping"
     private val mapper = jacksonObjectMapper()
 
-    suspend fun send(installId: String, version: String, client: OkHttpClient) = withContext(Dispatchers.IO) {
+    suspend fun send(installId: String, version: String, client: OkHttpClient, isTv: Boolean) = withContext(Dispatchers.IO) {
         if (installId.isBlank()) return@withContext
         runCatching {
-            val payload = mapper.writeValueAsString(mapOf("installId" to installId, "version" to version, "os" to "android-tv"))
+            val os = if (isTv) "android-tv" else "android"
+            val payload = mapper.writeValueAsString(mapOf("installId" to installId, "version" to version, "os" to os))
             val req = Request.Builder()
                 .url(ENDPOINT)
                 .post(payload.toRequestBody("application/json".toMediaType()))
@@ -67,8 +69,8 @@ class TvUpdateService(private val context: Context, private val client: OkHttpCl
     }
 
     suspend fun downloadAndVerifyApk(release: AppRelease): File = withContext(Dispatchers.IO) {
-        val apkEntry = AppUpdate.androidApkFor(release) ?: error("No Android TV APK in ${release.version}")
-        val sumsEntry = AppUpdate.checksumAssetFor(release, android = true) ?: error("Missing SHA256SUMS-android-tv.txt")
+        val apkEntry = AppUpdate.androidApkFor(release) ?: error("No Android APK in ${release.version}")
+        val sumsEntry = AppUpdate.checksumAssetFor(release, android = true) ?: error("Missing SHA256SUMS-android.txt")
         val sums = downloadBytes(sumsEntry.value)
         val updateDir = File(context.cacheDir, "update").apply { mkdirs() }
         val target = File(updateDir, File(apkEntry.key).name)
@@ -109,5 +111,10 @@ class TvUpdateService(private val context: Context, private val client: OkHttpCl
     companion object {
         private const val GITLAB_REPO = "devadobe11/devuz"
         private const val GITHUB_REPO = "devadobe11-pixel/Devuz"
+
+        fun isTvDevice(context: Context): Boolean {
+            val uiMode = context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
+            return uiMode == Configuration.UI_MODE_TYPE_TELEVISION
+        }
     }
 }

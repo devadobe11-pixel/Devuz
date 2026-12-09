@@ -1,13 +1,24 @@
 package devuz.tv
 
 import android.app.Application
+import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Bundle
 import android.speech.RecognizerIntent
+import android.util.Rational
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.lagradost.cloudstream3.CommonActivity
 import devuz.tv.data.TvStore
 import devuz.tv.runtime.TvPluginRuntime
@@ -25,6 +36,8 @@ class TvActivity : ComponentActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var vm: TvViewModel
     private lateinit var updateService: TvUpdateService
+    private var inPipMode by mutableStateOf(false)
+    var onBackgroundPause: (() -> Unit)? = null
 
     private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) {
@@ -36,21 +49,82 @@ class TvActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CommonActivity.setActivityInstance(this)
+        val isTv = TvUpdateService.isTvDevice(this)
         val runtime = TvPluginRuntime(this)
         val store = TvStore(filesDir)
         updateService = TvUpdateService(this, runtime.okHttp, BuildConfig.VERSION_NAME)
-        vm = TvViewModel(scope, runtime, store, updateService).also { it.startup() }
+        vm = TvViewModel(scope, runtime, store, updateService, isTvDevice = isTv).also { it.startup() }
 
         setContent {
             DevuzTvTheme {
                 DevuzTvRoot(
                     vm = vm,
                     appVersion = BuildConfig.VERSION_NAME,
+                    inPipMode = inPipMode,
                     onLaunchVoice = ::launchVoiceInput,
                     onInstallApk = { apk -> startActivity(updateService.installApkIntent(apk)) },
+                    onEnterPip = ::tryEnterPip,
+                    onSetFullscreen = ::setPlayerFullscreen,
+                    onShareText = ::shareInvite,
+                    onRegisterBackgroundPause = { cb -> onBackgroundPause = cb },
                 )
             }
         }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!vm.isTvDevice && vm.playerSession != null && !inPipMode) {
+            tryEnterPip()
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPipMode = isInPictureInPictureMode
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && !inPipMode) {
+            onBackgroundPause?.invoke()
+        }
+    }
+
+    private fun tryEnterPip() {
+        if (vm.isTvDevice || !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        runCatching {
+            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
+        }
+    }
+
+    private fun setPlayerFullscreen(fullscreen: Boolean, forceLandscape: Boolean) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (fullscreen) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            if (!vm.isTvDevice) {
+                requestedOrientation = if (forceLandscape) {
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+            }
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            if (!vm.isTvDevice) {
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
+
+    private fun shareInvite(title: String, text: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        runCatching { startActivity(Intent.createChooser(send, title)) }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
@@ -64,13 +138,14 @@ class TvActivity : ComponentActivity() {
     private fun launchVoiceInput() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a title, or say Home, Plugins, Settings")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a title, or say Home, Party, Plugins, Settings")
         }
         runCatching { voiceLauncher.launch(intent) }
             .onFailure { vm.statusMessage = "Voice search unavailable on this device." }
     }
 
     override fun onDestroy() {
+        onBackgroundPause = null
         CommonActivity.setActivityInstance(null)
         scope.cancel()
         super.onDestroy()

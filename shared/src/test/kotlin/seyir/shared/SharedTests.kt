@@ -30,6 +30,16 @@ class SharedTests {
         )
         assertEquals("Devuz-tv.apk", AppUpdate.androidApkFor(release)?.key)
         assertEquals("SHA256SUMS-android-tv.txt", AppUpdate.checksumAssetFor(release, android = true)?.key)
+
+        val unified = release.copy(
+            assets = mapOf(
+                "Devuz-legacy.apk" to "https://example.com/Devuz-legacy.apk",
+                "Devuz.apk" to "https://example.com/Devuz.apk",
+                "SHA256SUMS-android.txt" to "https://example.com/SHA256SUMS-android.txt",
+            )
+        )
+        assertEquals("Devuz.apk", AppUpdate.androidApkFor(unified)?.key)
+        assertEquals("SHA256SUMS-android.txt", AppUpdate.checksumAssetFor(unified, android = true)?.key)
     }
 
     @Test
@@ -46,5 +56,12 @@ class SharedTests {
             ),
             RepositorySpecs.repositoryUrls("https://github.com/user/repo"),
         )
+    }
+
+    @Test
+    fun `WatchPartyProtocol matches equivalent repo urls and room codes`() {
+        assertTrue(WatchPartyProtocol.sameRepoUrl("https://github.com/u/r/", "http://www.github.com/u/r"))
+        assertFalse(WatchPartyProtocol.sameRepoUrl("https://github.com/u/r1", "https://github.com/u/r2"))
+        assertEquals("ABC-123", WatchPartyProtocol.formatRoomCode("abc 123"))
     }
 }

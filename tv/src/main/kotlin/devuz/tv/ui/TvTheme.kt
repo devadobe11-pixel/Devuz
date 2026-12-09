@@ -12,7 +12,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme as M3MaterialTheme
+import androidx.compose.material3.Surface as M3Surface
+import androidx.compose.material3.darkColorScheme as m3DarkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,11 +29,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.LocalContentColor as TvLocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import androidx.tv.material3.darkColorScheme
 import coil3.compose.AsyncImage
+
+val LocalIsTv = compositionLocalOf { false }
 
 object TvColors {
     val Background = Color(0xFF0B0B0E)
@@ -57,9 +65,22 @@ private val TvDarkScheme = darkColorScheme(
     onSurfaceVariant = TvColors.TextMuted,
 )
 
+private val M3DarkScheme = m3DarkColorScheme(
+    primary = TvColors.Accent,
+    onPrimary = TvColors.OnAccent,
+    background = TvColors.Background,
+    onBackground = TvColors.Text,
+    surface = TvColors.Surface,
+    onSurface = TvColors.Text,
+    surfaceVariant = TvColors.SurfaceHigh,
+    onSurfaceVariant = TvColors.TextMuted,
+)
+
 @Composable
 fun DevuzTvTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = TvDarkScheme, content = content)
+    M3MaterialTheme(colorScheme = M3DarkScheme) {
+        MaterialTheme(colorScheme = TvDarkScheme, content = content)
+    }
 }
 
 @Composable
@@ -82,25 +103,42 @@ fun TvFocusButton(
         danger -> Color(0xFF6B2225)
         else -> TvColors.AccentHover
     }
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = container,
-            contentColor = TvColors.OnAccent,
-            focusedContainerColor = focused,
-            focusedContentColor = TvColors.OnAccent,
-            pressedContainerColor = focused,
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, if (selected) TvColors.Accent else TvColors.Outline)),
-            focusedBorder = Border(BorderStroke(2.5.dp, TvColors.Text)),
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
-    ) {
-        Box(modifier = Modifier.padding(contentPadding), contentAlignment = Alignment.Center, content = content)
+    if (LocalIsTv.current) {
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier,
+            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = container,
+                contentColor = TvColors.OnAccent,
+                focusedContainerColor = focused,
+                focusedContentColor = TvColors.OnAccent,
+                pressedContainerColor = focused,
+            ),
+            border = ClickableSurfaceDefaults.border(
+                border = Border(BorderStroke(1.dp, if (selected) TvColors.Accent else TvColors.Outline)),
+                focusedBorder = Border(BorderStroke(2.5.dp, TvColors.Text)),
+            ),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+        ) {
+            Box(modifier = Modifier.padding(contentPadding), contentAlignment = Alignment.Center, content = content)
+        }
+    } else {
+        val textColor = if (enabled) TvColors.OnAccent else TvColors.TextMuted
+        M3Surface(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier,
+            shape = RoundedCornerShape(10.dp),
+            color = container,
+            contentColor = textColor,
+            border = BorderStroke(1.dp, if (selected) TvColors.Accent else TvColors.Outline),
+        ) {
+            CompositionLocalProvider(TvLocalContentColor provides textColor) {
+                Box(modifier = Modifier.padding(contentPadding), contentAlignment = Alignment.Center, content = content)
+            }
+        }
     }
 }
 
@@ -114,20 +152,7 @@ fun TvPosterCard(
     onClick: () -> Unit,
 ) {
     Column(modifier = Modifier.width(width)) {
-        Surface(
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
-            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = TvColors.Surface,
-                focusedContainerColor = TvColors.SurfaceHigh,
-            ),
-            border = ClickableSurfaceDefaults.border(
-                border = Border(BorderStroke(1.dp, TvColors.Outline)),
-                focusedBorder = Border(BorderStroke(3.dp, TvColors.Accent)),
-            ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-        ) {
+        val cardContent: @Composable () -> Unit = {
             Box(modifier = Modifier.fillMaxSize().background(TvColors.Surface)) {
                 if (!posterUrl.isNullOrBlank()) {
                     AsyncImage(
@@ -158,6 +183,30 @@ fun TvPosterCard(
                     }
                 }
             }
+        }
+        if (LocalIsTv.current) {
+            Surface(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
+                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+                colors = ClickableSurfaceDefaults.colors(
+                    containerColor = TvColors.Surface,
+                    focusedContainerColor = TvColors.SurfaceHigh,
+                ),
+                border = ClickableSurfaceDefaults.border(
+                    border = Border(BorderStroke(1.dp, TvColors.Outline)),
+                    focusedBorder = Border(BorderStroke(3.dp, TvColors.Accent)),
+                ),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+            ) { cardContent() }
+        } else {
+            M3Surface(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
+                shape = RoundedCornerShape(10.dp),
+                color = TvColors.Surface,
+                border = BorderStroke(1.dp, TvColors.Outline),
+            ) { cardContent() }
         }
         Text(
             text = title,

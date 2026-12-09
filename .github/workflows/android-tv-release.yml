@@ -1,10 +1,10 @@
-name: Android TV Build
+name: Android Build
 
 on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Existing release tag to attach Android TV APK to (empty = artifact only)"
+        description: "Existing release tag to attach Devuz APK to (empty = artifact only)"
         required: false
         default: ""
   release:
@@ -58,24 +58,24 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon --console=plain -PincludeTv=true :shared:test :tv:testDebugUnitTest :tv:assembleRelease
 
-      - name: Collect Android TV APK and SHA-256 sums
+      - name: Collect Devuz APK and SHA-256 sums
         run: |
-          mkdir -p dist/android-tv
+          mkdir -p dist/android
           apk="$(find tv/build/outputs/apk/release -name '*.apk' | head -n 1)"
-          cp "$apk" dist/android-tv/Devuz-tv.apk
-          (cd dist/android-tv && sha256sum Devuz-tv.apk > SHA256SUMS-android-tv.txt)
-          ls -lh dist/android-tv
-          cat dist/android-tv/SHA256SUMS-android-tv.txt
+          cp "$apk" dist/android/Devuz.apk
+          (cd dist/android && sha256sum Devuz.apk > SHA256SUMS-android.txt)
+          ls -lh dist/android
+          cat dist/android/SHA256SUMS-android.txt
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: devuz-android-tv
-          path: dist/android-tv/*
+          name: devuz-android
+          path: dist/android/*
 
-      - name: Attach Android TV APK to GitHub Release
+      - name: Attach Devuz APK to GitHub Release
         if: steps.meta.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "${{ steps.meta.outputs.tag }}" dist/android-tv/* --clobber
+          gh release upload "${{ steps.meta.outputs.tag }}" dist/android/* --clobber

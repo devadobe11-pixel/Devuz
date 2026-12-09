@@ -34,8 +34,10 @@ class TvStoreTest {
             assertTrue(first.toggleBookmark(TvBookmark("TestSite", "https://example.com/show", "Show")))
             assertTrue(first.isBookmarked("TestSite", "https://example.com/show"))
 
+            first.update { it.copy(settings = it.settings.copy(watchPartyNickname = "Tester")) }
             val reloaded = TvStore(dir)
             assertEquals(id, reloaded.state.settings.installId)
+            assertEquals("Tester", reloaded.state.settings.watchPartyNickname)
             assertEquals(1, reloaded.state.history.size)
             assertEquals(0.5f, reloaded.state.history.first().progress)
             assertFalse(reloaded.toggleBookmark(TvBookmark("TestSite", "https://example.com/show", "Show")))

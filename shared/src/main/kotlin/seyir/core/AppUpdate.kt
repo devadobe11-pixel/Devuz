@@ -102,9 +102,10 @@ object AppUpdate {
         else release.assets.entries.firstOrNull { it.key.endsWith(".msi", ignoreCase = true) }
             ?: release.assets.entries.firstOrNull { it.key.endsWith(".exe", ignoreCase = true) }
 
-    /** Android TV APK asset for TV in-app update checks. */
+    /** Android APK asset for mobile and TV in-app update checks. */
     fun androidApkFor(release: AppRelease): Map.Entry<String, String>? =
-        release.assets.entries.firstOrNull { it.key.endsWith(".apk", ignoreCase = true) }
+        release.assets.entries.firstOrNull { it.key.equals("Devuz.apk", ignoreCase = true) }
+            ?: release.assets.entries.firstOrNull { it.key.endsWith(".apk", ignoreCase = true) }
 
     /** True once CI has attached at least one downloadable build package matching [osName]. */
     fun hasPlatformAsset(release: AppRelease, osName: String = System.getProperty("os.name").orEmpty()): Boolean {
@@ -117,10 +118,11 @@ object AppUpdate {
         }
     }
 
-    /** Checksum list asset attached alongside Windows or Android TV installers. */
+    /** Checksum list asset attached alongside Windows or Android installers. */
     fun checksumAssetFor(release: AppRelease, android: Boolean = false): Map.Entry<String, String>? =
         if (android) {
             release.assets.entries.firstOrNull { it.key == ANDROID_SUMS_ASSET }
+                ?: release.assets.entries.firstOrNull { it.key == ANDROID_TV_SUMS_ASSET }
                 ?: release.assets.entries.firstOrNull { it.key == UpdateIntegrity.SUMS_ASSET }
         } else {
             release.assets.entries.firstOrNull { it.key == WINDOWS_SUMS_ASSET }
@@ -131,7 +133,8 @@ object AppUpdate {
         System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
 
     private const val WINDOWS_SUMS_ASSET = "SHA256SUMS-windows.txt"
-    const val ANDROID_SUMS_ASSET = "SHA256SUMS-android-tv.txt"
+    const val ANDROID_SUMS_ASSET = "SHA256SUMS-android.txt"
+    private const val ANDROID_TV_SUMS_ASSET = "SHA256SUMS-android-tv.txt"
     private val LINUX_ASSET_EXTENSIONS = listOf(".deb", ".rpm", ".flatpak", ".AppImage", ".tar.gz")
 }
 

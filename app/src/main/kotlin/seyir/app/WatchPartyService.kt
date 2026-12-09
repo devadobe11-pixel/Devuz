@@ -32,75 +32,19 @@ import java.time.Duration
 import java.util.concurrent.CompletionStage
 import kotlin.math.abs
 
-enum class WatchPartyRole { Host, Participant }
-
-@JsonIgnoreProperties(ignoreUnknown = true)
-data class WatchPartyMedia(
-    val pluginInternalName: String,
-    val provider: String,
-    val repoUrl: String? = null,
-    val loadUrl: String,
-    val showName: String,
-    val posterUrl: String? = null,
-    val episodeUrl: String,
-    val episodeTitle: String,
-    val season: Int? = null,
-    val episode: Int? = null,
-) {
-    fun key(): String = "$provider|$loadUrl|$episodeUrl"
-}
-
-@JsonIgnoreProperties(ignoreUnknown = true)
-data class WatchPartySync(
-    val positionSec: Double = 0.0,
-    val paused: Boolean = false,
-    val speed: Double = 1.0,
-    val subtitleLang: String? = null,
-    val audioLang: String? = null,
-    val revision: Long = 0L,
-)
-
-@JsonIgnoreProperties(ignoreUnknown = true)
-data class WatchPartyMember(
-    val id: String = "",
-    val name: String = "",
-    val role: String = "participant",
-)
-
-data class WatchPartyChatMessage(
-    val id: String,
-    val senderName: String,
-    val role: String,
-    val text: String,
-    val ts: Long,
-)
-
-data class WatchPartyReaction(
-    val id: String,
-    val senderName: String,
-    val emoji: String,
-    val ts: Long,
-)
+typealias WatchPartyRole = seyir.shared.WatchPartyRole
+typealias WatchPartyMedia = seyir.shared.WatchPartyMedia
+typealias WatchPartySync = seyir.shared.WatchPartySync
+typealias WatchPartyMember = seyir.shared.WatchPartyMember
+typealias WatchPartyChatMessage = seyir.shared.WatchPartyChatMessage
+typealias WatchPartyReaction = seyir.shared.WatchPartyReaction
+private typealias RoomInfoDto = seyir.shared.WatchPartyRoomInfo
 
 data class PendingPluginInstall(
     val code: String,
     val pluginName: String,
     val repoUrl: String,
     val media: WatchPartyMedia,
-)
-
-@JsonIgnoreProperties(ignoreUnknown = true)
-private data class RoomInfoDto(
-    val exists: Boolean = false,
-    val code: String? = null,
-    val formattedCode: String? = null,
-    val hostToken: String? = null,
-    val memberCount: Int = 0,
-    val maxMembers: Int = 4,
-    val media: WatchPartyMedia? = null,
-    val sync: WatchPartySync? = null,
-    val members: List<WatchPartyMember> = emptyList(),
-    val error: String? = null,
 )
 
 /**
@@ -766,29 +710,19 @@ class WatchPartyService(private val controller: AppController) {
 }
 
 internal fun normalizeRoomCode(raw: String): String =
-    raw.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
+    seyir.shared.WatchPartyProtocol.normalizeRoomCode(raw)
 
-internal fun formatRoomCode(raw: String): String {
-    val clean = normalizeRoomCode(raw)
-    return if (clean.length == 6) "${clean.take(3)}-${clean.drop(3)}" else clean
-}
+internal fun formatRoomCode(raw: String): String =
+    seyir.shared.WatchPartyProtocol.formatRoomCode(raw)
 
-internal fun normalizeServerUrl(raw: String): String {
-    val trimmed = raw.trim().trimEnd('/')
-    val base = trimmed.ifBlank { "https://devuz-watch-party.devuz-watch-party.workers.dev" }
-    return if (base.startsWith("http://") || base.startsWith("https://")) base else "https://$base"
-}
+internal fun normalizeServerUrl(raw: String): String =
+    seyir.shared.WatchPartyProtocol.normalizeServerUrl(raw)
 
-internal fun toWebSocketUrl(httpUrl: String): String = when {
-    httpUrl.startsWith("https://") -> "wss://" + httpUrl.removePrefix("https://")
-    httpUrl.startsWith("http://") -> "ws://" + httpUrl.removePrefix("http://")
-    else -> "ws://$httpUrl"
-}
+internal fun toWebSocketUrl(httpUrl: String): String =
+    seyir.shared.WatchPartyProtocol.toWebSocketUrl(httpUrl)
 
 internal fun pickPlayable(items: List<Playable>, media: WatchPartyMedia): Playable? =
-    items.firstOrNull { it.data == media.episodeUrl }
-        ?: media.season?.let { s -> items.firstOrNull { it.season == s && it.episode == media.episode } }
-        ?: items.firstOrNull()
+    seyir.shared.WatchPartyProtocol.pickPlayable(items, media)
 
 internal fun decideDriftSeek(
     localPos: Double?,
@@ -796,12 +730,8 @@ internal fun decideDriftSeek(
     hostPaused: Boolean,
     nowMs: Long,
     lastSeekAtMs: Long,
-): Double? {
-    val pos = localPos ?: return null
-    if (nowMs - lastSeekAtMs < 2500L) return null
-    val tolerance = if (hostPaused) 0.6 else 2.2
-    return hostPos.takeIf { abs(pos - hostPos) > tolerance }
-}
+): Double? =
+    seyir.shared.WatchPartyProtocol.decideDriftSeek(localPos, hostPos, hostPaused, nowMs, lastSeekAtMs)
 
 internal fun findMatchingTrack(tracks: List<MediaTrack>, desired: String): MediaTrack? {
     val clean = desired.trim()

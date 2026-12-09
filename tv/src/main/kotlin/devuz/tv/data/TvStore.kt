@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
+import seyir.shared.DEFAULT_WATCH_PARTY_SERVER
 import java.io.File
 import java.util.UUID
 
@@ -17,6 +18,8 @@ data class TvSettings(
     val installId: String = "",
     val shareAnonymousUsage: Boolean = true,
     val checkAppUpdates: Boolean = true,
+    val watchPartyNickname: String = "",
+    val watchPartyServerUrl: String = DEFAULT_WATCH_PARTY_SERVER,
 )
 
 @JsonIgnoreProperties(ignoreUnknown = true)

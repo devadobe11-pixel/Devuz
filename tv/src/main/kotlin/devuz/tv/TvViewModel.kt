@@ -31,6 +31,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import seyir.core.AppRelease
 import seyir.core.Playable
 import seyir.core.EpisodeLabels
@@ -110,6 +111,7 @@ class TvViewModel(
     var availableUpdate by mutableStateOf<AppRelease?>(null)
     var updatingApp by mutableStateOf(false)
 
+    val httpClient: OkHttpClient get() = runtime.okHttp
     var playerSnapshotProvider: (() -> PlayerSyncSnapshot?)? = null
     var playerParticipantApplier: ((paused: Boolean, speed: Double, seekToSec: Double?) -> Unit)? = null
 
@@ -157,7 +159,11 @@ class TvViewModel(
                     allItems = items,
                     resumeMs = resumeMs,
                 )
-                if (!ok) error(statusMessage ?: "No playable HTTP/HLS streams found.")
+                if (!ok) {
+                    val reason = statusMessage ?: "No playable HTTP/HLS streams found."
+                    statusMessage = null
+                    error(reason)
+                }
             }
 
             override fun currentSnapshot(): PlayerSyncSnapshot? = playerSnapshotProvider?.invoke()
@@ -172,6 +178,8 @@ class TvViewModel(
     private var homeJob: Job? = null
 
     fun startup() {
+        runtime.dohEnabled = storeState.settings.dnsOverHttps
+        runtime.fragmentTlsEnabled = storeState.settings.fragmentTls
         scope.launch {
             withContext(Dispatchers.IO) { runtime.loadAllInstalled() }
             refreshProvidersState()
@@ -549,6 +557,18 @@ class TvViewModel(
 
     fun toggleAutoUpdate() {
         updateStore { cur -> cur.copy(settings = cur.settings.copy(checkAppUpdates = !cur.settings.checkAppUpdates)) }
+    }
+
+    fun toggleDoh() {
+        val next = !storeState.settings.dnsOverHttps
+        runtime.dohEnabled = next
+        updateStore { cur -> cur.copy(settings = cur.settings.copy(dnsOverHttps = next)) }
+    }
+
+    fun toggleFragmentTls() {
+        val next = !storeState.settings.fragmentTls
+        runtime.fragmentTlsEnabled = next
+        updateStore { cur -> cur.copy(settings = cur.settings.copy(fragmentTls = next)) }
     }
 
     fun updateWatchPartyNickname(name: String) {

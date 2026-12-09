@@ -8,24 +8,18 @@ import java.net.SocketAddress
 import javax.net.SocketFactory
 
 /**
- * SNI'ya bakarak engelleyen DPI'ı aşan soket fabrikası. Bağlantının ilk yazımı TLS ClientHello ise
- * kayıt düzeyinde ikiye bölünür: alan adının ortasından iki ayrı TLS kaydı (TLS buna izin verir,
- * sunucu birleştirir; ilk kayda bakan DPI alan adını göremez). Bu yöntem çekirdeğin TCP
- * davranışından bağımsızdır. ClientHello değilse ya da tek yazımda tam gelmediyse eski yönteme
- * düşülür: ilk baytlar tek tek ayrı TCP segmentleri olarak yazılır.
- *
- * Bölünmüş ClientHello'yu reddeden sunucular da var (ör. dygvideo.dygdigital.com bağlantıyı
- * sıfırlıyor); bunlar [TlsSplitPolicy] ile işaretlenir ve onlara bölmeden yazılır.
- *
- * Ölçümler (Türkiye, 28.10.2026): TCP parçalamada Windows'ta en az ~20 ayrı segment gerekiyor,
- * ama Linux başlangıç tıkanıklık penceresi (10 segment) yüzünden fazlasını birleştiriyor, bu
- * yüzden Linux'ta işe yaramıyor. TLS kayıt bölme iki sistemde de 2 kayıtla çalıştı.
+ * SNI DPI bypass socket factory: splits an outgoing TLS ClientHello across two TLS records
+ * around the middle of the SNI hostname unless the host is in [TlsSplitPolicy.unsplitHosts].
  */
 class FragmentingSocketFactory(
     private val fragmentCount: Int = 64,
     private val fragmentSize: Int = 1,
+    private val enabled: () -> Boolean = { true },
 ) : SocketFactory() {
-    override fun createSocket(): Socket = FragmentingSocket(fragmentCount, fragmentSize)
+    private fun wrap(base: Socket): Socket =
+        if (enabled()) FragmentingSocket(fragmentCount, fragmentSize) else base
+
+    override fun createSocket(): Socket = wrap(Socket())
 
     override fun createSocket(host: String, port: Int): Socket =
         createSocket().apply { connect(java.net.InetSocketAddress(host, port)) }
@@ -53,7 +47,6 @@ private class FragmentingSocket(
     private var output: OutputStream? = null
 
     override fun connect(endpoint: SocketAddress?, timeout: Int) {
-        // Parçaların ayrı TCP segmentleri olarak gitmesi için Nagle kapatılır
         tcpNoDelay = true
         super.connect(endpoint, timeout)
     }
@@ -84,7 +77,6 @@ private class FragmentingOutputStream(
         }
 
         TlsRecordSplitter.split(b, off, len)?.let { records ->
-            // Kayıtlar ayrı yazılır; ayrıca segment sınırı da kayıt sınırına denk gelir
             records.forEach { out.write(it); out.flush() }
             return
         }

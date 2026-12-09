@@ -73,7 +73,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
@@ -194,8 +194,7 @@ fun TvPlayerScreen(
     LaunchedEffect(session, linkIndex, subIndex) {
         val link = session.links[linkIndex.coerceIn(0, session.links.lastIndex)]
         val headers = buildHttpHeaders(link)
-        val dataSourceFactory = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
+        val dataSourceFactory = OkHttpDataSource.Factory(vm.httpClient)
             .apply {
                 headers["User-Agent"]?.let(::setUserAgent)
                 if (headers.isNotEmpty()) setDefaultRequestProperties(headers)

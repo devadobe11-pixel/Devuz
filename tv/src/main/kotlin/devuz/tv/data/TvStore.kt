@@ -18,6 +18,8 @@ data class TvSettings(
     val installId: String = "",
     val shareAnonymousUsage: Boolean = true,
     val checkAppUpdates: Boolean = true,
+    val dnsOverHttps: Boolean = true,
+    val fragmentTls: Boolean = true,
     val watchPartyNickname: String = "",
     val watchPartyServerUrl: String = DEFAULT_WATCH_PARTY_SERVER,
 )

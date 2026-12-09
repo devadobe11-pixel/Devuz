@@ -18,6 +18,7 @@ java {
 
 dependencies {
     api(libs.cloudstream.library)
+    api(libs.nicehttp)
     api(libs.jackson.kotlin)
     api(libs.coroutines.core)
     testImplementation(kotlin("test"))

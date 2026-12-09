@@ -2,16 +2,12 @@ package seyir.core.net
 
 import java.io.ByteArrayOutputStream
 
-/**
- * TLS ClientHello kaydını SNI alan adının ortasından iki kayda böler. Kayıt başlığı
- * (tür 0x16, sürüm, uzunluk) her parçaya kopyalanır; el sıkışma iletisinin kendisine dokunulmaz.
- */
-internal object TlsRecordSplitter {
+/** Splits a TLS ClientHello record across the middle of its SNI hostname. */
+object TlsRecordSplitter {
     private const val HANDSHAKE = 0x16
     private const val CLIENT_HELLO = 0x01
     private const val SERVER_NAME = 0x0000
 
-    /** Bölünmüş kayıtlar ve (varsa) arkasından gelen ek baytlar; ClientHello değilse null. */
     fun split(b: ByteArray, off: Int, len: Int): List<ByteArray>? {
         if (len < 5 + 4 || (b[off].toInt() and 0xff) != HANDSHAKE) return null
         val recordLen = u16(b, off + 3)
@@ -28,11 +24,9 @@ internal object TlsRecordSplitter {
         return if (rest < off + len) listOf(first, second, b.copyOfRange(rest, off + len)) else listOf(first, second)
     }
 
-    /** SNI alan adının ortasının, kayıt yüküne göre konumu. */
-    internal fun sniMiddle(b: ByteArray, payload: Int, payloadLen: Int): Int? =
+    fun sniMiddle(b: ByteArray, payload: Int, payloadLen: Int): Int? =
         sniRange(b, payload, payloadLen)?.let { (start, length) -> start + length / 2 - payload }
 
-    /** İlk yazım bir ClientHello ise içindeki SNI alan adı (küçük harf); değilse null. */
     fun serverName(b: ByteArray, off: Int, len: Int): String? {
         if (len < 5 + 4 || (b[off].toInt() and 0xff) != HANDSHAKE) return null
         val recordLen = minOf(u16(b, off + 3), len - 5)
@@ -43,23 +37,19 @@ internal object TlsRecordSplitter {
         return String(b, start, length, Charsets.US_ASCII).lowercase()
     }
 
-    /** SNI alan adının dizideki başlangıcı ve uzunluğu. */
     private fun sniRange(b: ByteArray, payload: Int, payloadLen: Int): Pair<Int, Int>? = runCatching {
         val end = payload + payloadLen
-        var p = payload + 4 // tür (1) + uzunluk (3)
-        p += 2 + 32 // sürüm + random
-        p += 1 + (b[p].toInt() and 0xff) // oturum kimliği
-        p += 2 + u16(b, p) // şifre takımları
-        p += 1 + (b[p].toInt() and 0xff) // sıkıştırma
+        var p = payload + 4
+        p += 2 + 32
+        p += 1 + (b[p].toInt() and 0xff)
+        p += 2 + u16(b, p)
+        p += 1 + (b[p].toInt() and 0xff)
         val extEnd = p + 2 + u16(b, p)
         p += 2
         while (p + 4 <= minOf(extEnd, end)) {
             val type = u16(b, p)
             val size = u16(b, p + 2)
-            if (type == SERVER_NAME) {
-                // liste uzunluğu (2) + ad türü (1) + ad uzunluğu (2) + ad
-                return@runCatching (p + 4 + 5) to u16(b, p + 4 + 3)
-            }
+            if (type == SERVER_NAME) return@runCatching (p + 4 + 5) to u16(b, p + 4 + 3)
             p += 4 + size
         }
         null

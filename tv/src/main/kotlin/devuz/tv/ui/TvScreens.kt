@@ -493,6 +493,7 @@ private fun TvSearchScreen(vm: TvViewModel, onLaunchVoice: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TvWatchPartyScreen(vm: TvViewModel, onShareText: (String, String) -> Unit) {
     val party = vm.watchParty
@@ -563,7 +564,7 @@ private fun TvWatchPartyScreen(vm: TvViewModel, onShareText: (String, String) ->
                         color = TvColors.TextMuted,
                         fontSize = 13.sp,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!LocalIsTv.current && party.code != null) {
                             TvFocusButton(
                                 onClick = { onShareText("Devuz Watch Party", "Join my Devuz Watch Party room: ${party.code}") },
@@ -996,6 +997,12 @@ private fun TvSettingsScreen(vm: TvViewModel, appVersion: String, onInstallApk: 
         }
         TvFocusButton(onClick = { vm.toggleAutoUpdate() }, selected = settings.checkAppUpdates) {
             Text("Auto-check Updates: ${if (settings.checkAppUpdates) "On" else "Off"}")
+        }
+        TvFocusButton(onClick = { vm.toggleDoh() }, selected = settings.dnsOverHttps) {
+            Text("Encrypted DNS (Cloudflare DoH): ${if (settings.dnsOverHttps) "On" else "Off"}")
+        }
+        TvFocusButton(onClick = { vm.toggleFragmentTls() }, selected = settings.fragmentTls) {
+            Text("TLS SNI Bypass: ${if (settings.fragmentTls) "On" else "Off"}")
         }
         TvFocusButton(onClick = { vm.toggleUsagePing() }, selected = settings.shareAnonymousUsage) {
             Text("Anonymous Active-User Counter: ${if (settings.shareAnonymousUsage) "On" else "Off"}")

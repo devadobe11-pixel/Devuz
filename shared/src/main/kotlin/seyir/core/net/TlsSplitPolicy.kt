@@ -2,31 +2,28 @@ package seyir.core.net
 
 import okhttp3.Interceptor
 import okhttp3.Response
-import seyir.core.SeyirLog
 import java.io.EOFException
 import java.io.IOException
 import java.net.SocketException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.logging.Logger
 import javax.net.ssl.SSLException
 
-/**
- * Bölünmüş ClientHello'yu kabul etmeyen sunucuları tutar. TLS buna izin verse de bazı sunucular
- * el sıkışmayı tek kayıt bekleyerek kesiyor; DPI engeli olmayan bu sunuculara bölmeden bağlanılır.
- */
-internal object TlsSplitPolicy {
+/** Remembers hosts that reject split ClientHello TLS records. */
+object TlsSplitPolicy {
     val unsplitHosts: MutableSet<String> = ConcurrentHashMap.newKeySet()
 }
 
-/**
- * Bölünmüş bağlantı el sıkışmada koparsa isteği bir kez bölmeden dener. Bölmesiz deneme
- * başarılıysa sunucu [TlsSplitPolicy.unsplitHosts]'a kalır; o da koparsa (DPI engeli) işaret
- * geri alınır ve ilk hata fırlatılır. Uygulama yakalayıcısı olduğu için yeniden deneme serbesttir.
- */
-internal class SplitFallbackInterceptor : Interceptor {
+/** Retries HTTPS requests once without TLS splitting if handshake fails immediately. */
+class SplitFallbackInterceptor(
+    private val enabled: () -> Boolean = { true },
+) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val host = request.url.host.lowercase()
-        if (!request.isHttps || host in TlsSplitPolicy.unsplitHosts) return chain.proceed(request)
+        if (!enabled() || !request.isHttps || host in TlsSplitPolicy.unsplitHosts) {
+            return chain.proceed(request)
+        }
         try {
             return chain.proceed(request)
         } catch (e: IOException) {
@@ -34,7 +31,7 @@ internal class SplitFallbackInterceptor : Interceptor {
             TlsSplitPolicy.unsplitHosts += host
             try {
                 return chain.proceed(request).also {
-                    SeyirLog.i(TAG, "$host bölünmüş TLS'i kabul etmiyor; bölmeden bağlanılacak")
+                    logger.info("$host rejected split TLS ClientHello; retrying unsplit")
                 }
             } catch (retry: IOException) {
                 TlsSplitPolicy.unsplitHosts -= host
@@ -44,11 +41,10 @@ internal class SplitFallbackInterceptor : Interceptor {
         }
     }
 
-    /** Zaman aşımı yeniden denenmez (bir 20 sn daha bekletir); yalnız kopma ve TLS uyarıları. */
     private fun isHandshakeFailure(e: IOException): Boolean =
         e is SSLException || e is EOFException || (e is SocketException && e !is java.net.ConnectException)
 
     private companion object {
-        const val TAG = "TlsSplit"
+        val logger: Logger = Logger.getLogger("TlsSplit")
     }
 }

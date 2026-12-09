@@ -2,6 +2,7 @@ package seyir.shared
 
 import seyir.core.AppRelease
 import seyir.core.AppUpdate
+import seyir.core.net.JsonDohDns
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -63,5 +64,21 @@ class SharedTests {
         assertTrue(WatchPartyProtocol.sameRepoUrl("https://github.com/u/r/", "http://www.github.com/u/r"))
         assertFalse(WatchPartyProtocol.sameRepoUrl("https://github.com/u/r1", "https://github.com/u/r2"))
         assertEquals("ABC-123", WatchPartyProtocol.formatRoomCode("abc 123"))
+    }
+
+    @Test
+    fun `JsonDohDns parses A and AAAA answers preferring IPv4`() {
+        val sample = """
+            {
+              "Status": 0,
+              "Answer": [
+                {"name": "example.com", "type": 28, "data": "2606:4700::1"},
+                {"name": "example.com", "type": 1, "data": "104.21.80.8"},
+                {"name": "example.com", "type": 5, "data": "cname.example."}
+              ]
+            }
+        """.trimIndent()
+        val ips = JsonDohDns.parseAnswers(sample).map { it.hostAddress }
+        assertEquals(listOf("104.21.80.8", "2606:4700:0:0:0:0:0:1"), ips)
     }
 }

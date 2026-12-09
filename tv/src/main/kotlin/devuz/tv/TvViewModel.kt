@@ -617,8 +617,13 @@ class TvViewModel(
     }
 
     private fun qualityScore(link: ExtractorLink): Int {
-        if (link.quality > 0 && link.quality != Qualities.Unknown.value) return link.quality
-        val m = Regex("""(?:\d{3,4}x(\d{3,4}))|(?:\b(\d{3,4})p\b)""").find(link.name) ?: return 0
-        return (m.groupValues[1].ifEmpty { m.groupValues[2] }).toIntOrNull() ?: 0
+        val raw = if (link.quality > 0 && link.quality != Qualities.Unknown.value) {
+            link.quality
+        } else {
+            val m = Regex("""(?:\d{3,4}x(\d{3,4}))|(?:\b(\d{3,4})p\b)""").find(link.name)
+            (m?.groupValues?.get(1)?.ifEmpty { m.groupValues[2] })?.toIntOrNull() ?: 0
+        }
+        // Phones frequently drop 4K 10-bit HEVC frames or stall; prefer <= 1080p first while keeping 4K selectable
+        return if (!isTvDevice && raw > 1080) 900 else raw
     }
 }

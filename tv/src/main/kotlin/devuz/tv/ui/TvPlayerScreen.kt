@@ -6,7 +6,6 @@ import android.content.ContextWrapper
 import android.media.AudioManager
 import android.net.Uri
 import android.view.KeyEvent as AndroidKeyEvent
-import android.view.LayoutInflater
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -60,31 +59,39 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
-import androidx.media3.ui.PlayerView
+import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
+import androidx.media3.ui.compose.modifiers.resizeWithContentScale
+import androidx.media3.ui.compose.state.rememberPresentationState
 import androidx.tv.material3.Text
 import com.lagradost.cloudstream3.utils.ExtractorLink
-import devuz.tv.R
+import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import devuz.tv.TvPlaybackSession
 import devuz.tv.TvViewModel
 import devuz.tv.runtime.PlayerSyncSnapshot
@@ -129,17 +136,34 @@ fun TvPlayerScreen(
     var gestureBadge by remember { mutableStateOf<String?>(null) }
     var playerNotice by remember(session) { mutableStateOf<String?>(null) }
     var triedAutoSkip by remember(session) { mutableIntStateOf(0) }
+    var useTextureSurface by remember { mutableStateOf(true) }
+    var renderedFrames by remember(session, linkIndex) { mutableIntStateOf(0) }
+    var videoCodec by remember(session, linkIndex) { mutableStateOf<String?>(null) }
+    var videoRes by remember(session, linkIndex) { mutableStateOf("") }
     val playBtnFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
 
     val currentLink = session.links[linkIndex.coerceIn(0, session.links.lastIndex)]
+
+    fun advanceOrWarn(reason: String) {
+        if (linkIndex + 1 < session.links.size && triedAutoSkip < session.links.size - 1) {
+            triedAutoSkip += 1
+            val nextIdx = linkIndex + 1
+            playerNotice = "$reason — trying Source ${nextIdx + 1}..."
+            linkIndex = nextIdx
+        } else {
+            playerNotice = reason
+        }
+    }
 
     val exoPlayer = remember {
         val attrs = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
-        val renderersFactory = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+        val renderersFactory = DefaultRenderersFactory(context)
+            .setEnableDecoderFallback(true)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         ExoPlayer.Builder(context, renderersFactory)
             .setAudioAttributes(attrs, true)
             .setHandleAudioBecomingNoisy(true)
@@ -152,36 +176,25 @@ fun TvPlayerScreen(
         onDispose { onSetFullscreen(false, false) }
     }
 
-    // Bind MediaSession, Watch Party host/participant hooks, and background pause handler
+    // Bind MediaSession, codec/frame analytics, Watch Party hooks, and background pause handler
     DisposableEffect(exoPlayer, session) {
         val mediaSession = MediaSession.Builder(context, exoPlayer).build()
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    videoRes = "${videoSize.width}x${videoSize.height}"
+                }
+            }
             override fun onTracksChanged(tracks: Tracks) {
                 val videoGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
                 val hasSupportedVideo = videoGroups.isEmpty() || videoGroups.any { it.isSupported }
                 if (!hasSupportedVideo) {
-                    if (linkIndex + 1 < session.links.size && triedAutoSkip < session.links.size - 1) {
-                        triedAutoSkip += 1
-                        val nextIdx = linkIndex + 1
-                        playerNotice = "Unsupported video codec on Source ${linkIndex + 1}, switching to Source ${nextIdx + 1}..."
-                        linkIndex = nextIdx
-                    } else {
-                        playerNotice = "Unsupported video codec on this source — tap Source to switch."
-                    }
-                } else {
-                    playerNotice = null
+                    advanceOrWarn("Unsupported video codec on Source ${linkIndex + 1}")
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
-                if (linkIndex + 1 < session.links.size && triedAutoSkip < session.links.size - 1) {
-                    triedAutoSkip += 1
-                    val nextIdx = linkIndex + 1
-                    playerNotice = "Source ${linkIndex + 1} failed (${error.errorCodeName}), trying Source ${nextIdx + 1}..."
-                    linkIndex = nextIdx
-                } else {
-                    playerNotice = "Playback error: ${error.localizedMessage ?: error.errorCodeName}"
-                }
+                advanceOrWarn("Source ${linkIndex + 1} failed (${error.errorCodeName})")
             }
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED && !party.isParticipant && session.allItems.nextAfter(session.playable) != null) {
@@ -189,7 +202,26 @@ fun TvPlayerScreen(
                 }
             }
         }
+        val analytics = object : AnalyticsListener {
+            override fun onVideoInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
+                videoCodec = format.codecs ?: format.sampleMimeType
+                if (format.width > 0 && format.height > 0) videoRes = "${format.width}x${format.height}"
+            }
+            override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
+                renderedFrames += 1
+                playerNotice = null
+            }
+            override fun onVideoCodecError(eventTime: AnalyticsListener.EventTime, videoCodecError: Exception) {
+                advanceOrWarn("Video decoder error (${videoCodec ?: "unknown"})")
+            }
+            override fun onVideoDisabled(eventTime: AnalyticsListener.EventTime, decoderCounters: DecoderCounters) {
+                if (renderedFrames == 0 && isPlaying) {
+                    playerNotice = "No active video output (${videoCodec ?: "audio only"})"
+                }
+            }
+        }
         exoPlayer.addListener(listener)
+        exoPlayer.addAnalyticsListener(analytics)
         onRegisterBackgroundPause { exoPlayer.pause() }
 
         vm.playerSnapshotProvider = {
@@ -220,6 +252,7 @@ fun TvPlayerScreen(
             onRegisterBackgroundPause(null)
             onProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
             exoPlayer.removeListener(listener)
+            exoPlayer.removeAnalyticsListener(analytics)
             mediaSession.release()
             exoPlayer.release()
         }
@@ -247,6 +280,13 @@ fun TvPlayerScreen(
 
         val mediaItem = MediaItem.Builder()
             .setUri(link.url)
+            .apply {
+                when (link.type) {
+                    ExtractorLinkType.M3U8 -> setMimeType(MimeTypes.APPLICATION_M3U8)
+                    ExtractorLinkType.DASH -> setMimeType(MimeTypes.APPLICATION_MPD)
+                    else -> Unit
+                }
+            }
             .setMediaMetadata(MediaMetadata.Builder().setTitle("${session.showName} — ${session.playable.title}").build())
             .setSubtitleConfigurations(subConfigs)
             .build()
@@ -279,6 +319,15 @@ fun TvPlayerScreen(
         if (showOverlay && activeMenu == null && !party.chatOpen && !scrubbing && isPlaying) {
             delay(4500L)
             showOverlay = false
+        }
+    }
+
+    LaunchedEffect(session, linkIndex, isPlaying, renderedFrames) {
+        if (renderedFrames == 0 && isPlaying) {
+            delay(4500L)
+            if (renderedFrames == 0 && exoPlayer.isPlaying) {
+                advanceOrWarn("Audio playing but 0 video frames rendered (${videoCodec ?: "unknown codec"})")
+            }
         }
     }
 
@@ -403,15 +452,18 @@ fun TvPlayerScreen(
             }
         }
 
+    val presentationState = rememberPresentationState(exoPlayer)
+
     Box(modifier = baseModifier) {
-        AndroidView(
-            factory = { ctx ->
-                (LayoutInflater.from(ctx).inflate(R.layout.devuz_player_view, null, false) as PlayerView).apply {
-                    player = exoPlayer
-                }
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
+        androidx.compose.runtime.key(useTextureSurface) {
+            PlayerSurface(
+                player = exoPlayer,
+                surfaceType = if (useTextureSurface) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .resizeWithContentScale(ContentScale.Fit, presentationState.videoSizeDp),
+            )
+        }
 
         if (!inPipMode) {
             (gestureBadge ?: playerNotice)?.let { pill ->
@@ -465,8 +517,13 @@ fun TvPlayerScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(session.showName, color = TvColors.Text, fontSize = if (isTv) 24.sp else 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${session.playable.title} · ${currentLink.name}", color = TvColors.TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val diag = listOfNotNull(videoCodec, videoRes.takeIf { it.isNotBlank() }, if (renderedFrames > 0) "Video OK" else "Waiting video").joinToString(" · ")
+                            Text(diag, color = TvColors.TextMuted, fontSize = 11.sp, maxLines = 1)
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TvFocusButton(onClick = { useTextureSurface = !useTextureSurface }) {
+                                Text(if (useTextureSurface) "Texture" else "Surface", fontSize = 12.sp)
+                            }
                             if (!party.active) {
                                 TvFocusButton(onClick = { party.createRoom() }, enabled = !party.busy) {
                                     Text(if (party.busy) "Party..." else "Host Party", fontSize = 12.sp)

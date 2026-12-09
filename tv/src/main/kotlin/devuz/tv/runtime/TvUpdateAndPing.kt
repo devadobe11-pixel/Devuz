@@ -2,6 +2,7 @@ package devuz.tv.runtime
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -114,7 +115,15 @@ class TvUpdateService(private val context: Context, private val client: OkHttpCl
 
         fun isTvDevice(context: Context): Boolean {
             val uiMode = context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
-            return uiMode == Configuration.UI_MODE_TYPE_TELEVISION
+            val pm = context.packageManager
+            return isTelevisionEnvironment(
+                uiMode = uiMode,
+                hasLeanback = pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK),
+                hasTouchscreen = pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN),
+            )
         }
     }
 }
+
+internal fun isTelevisionEnvironment(uiMode: Int, hasLeanback: Boolean, hasTouchscreen: Boolean): Boolean =
+    uiMode == Configuration.UI_MODE_TYPE_TELEVISION || (hasLeanback && !hasTouchscreen)

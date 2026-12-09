@@ -1,8 +1,10 @@
 package devuz.tv
 
+import android.content.res.Configuration
 import devuz.tv.data.TvBookmark
 import devuz.tv.data.TvStore
 import devuz.tv.data.TvWatchEntry
+import devuz.tv.runtime.isTelevisionEnvironment
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -81,5 +83,13 @@ class TvStoreTest {
         assertTrue(shouldStopCollectingLinks(hasAnyLink = true, firstLinkAtMs = 1_000L, startedAtMs = 0L, nowMs = 5_000L, graceMs = 4_000L, maxMs = 25_000L))
         assertFalse(shouldStopCollectingLinks(hasAnyLink = false, firstLinkAtMs = 0L, startedAtMs = 0L, nowMs = 24_000L, graceMs = 4_000L, maxMs = 25_000L))
         assertTrue(shouldStopCollectingLinks(hasAnyLink = false, firstLinkAtMs = 0L, startedAtMs = 0L, nowMs = 25_000L, graceMs = 4_000L, maxMs = 25_000L))
+    }
+
+    @Test
+    fun `detects standard and AOSP Leanback televisions`() {
+        assertTrue(isTelevisionEnvironment(Configuration.UI_MODE_TYPE_TELEVISION, hasLeanback = false, hasTouchscreen = false))
+        assertTrue(isTelevisionEnvironment(Configuration.UI_MODE_TYPE_NORMAL, hasLeanback = true, hasTouchscreen = false))
+        assertFalse(isTelevisionEnvironment(Configuration.UI_MODE_TYPE_NORMAL, hasLeanback = true, hasTouchscreen = true))
+        assertFalse(isTelevisionEnvironment(Configuration.UI_MODE_TYPE_NORMAL, hasLeanback = false, hasTouchscreen = true))
     }
 }

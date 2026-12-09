@@ -445,7 +445,7 @@ private fun TvHomeScreen(vm: TvViewModel) {
                         .height(if (isTv) 230.dp else 210.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(TvColors.Surface)
-                        .clickable { onHeroAction() },
+                        .let { if (isTv) it else it.clickable { onHeroAction() } },
                 ) {
                     if (!hero.posterUrl.isNullOrBlank()) {
                         AsyncImage(
@@ -641,14 +641,16 @@ private fun TvSearchScreen(vm: TvViewModel, onLaunchVoice: () -> Unit) {
                 shape = RoundedCornerShape(14.dp),
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TvColors.TextMuted) },
                 trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (draft.isNotEmpty()) {
-                            IconButton(onClick = { draft = ""; vm.clearSearch() }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = TvColors.TextMuted)
+                    if (!isTv) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (draft.isNotEmpty()) {
+                                IconButton(onClick = { draft = ""; vm.clearSearch() }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = TvColors.TextMuted)
+                                }
                             }
-                        }
-                        IconButton(onClick = onLaunchVoice) {
-                            Icon(Icons.Rounded.Mic, contentDescription = "Voice", tint = TvColors.TextSecondary)
+                            IconButton(onClick = onLaunchVoice) {
+                                Icon(Icons.Rounded.Mic, contentDescription = "Voice", tint = TvColors.TextSecondary)
+                            }
                         }
                     }
                 },
@@ -670,6 +672,10 @@ private fun TvSearchScreen(vm: TvViewModel, onLaunchVoice: () -> Unit) {
             )
             if (isTv) {
                 TvFocusButton(onClick = { selectedProvider = null; vm.runSearch(draft) }, accent = true) { Text("Search") }
+                if (draft.isNotEmpty()) {
+                    TvFocusButton(onClick = { draft = ""; vm.clearSearch() }) { Text("Clear") }
+                }
+                TvFocusButton(onClick = onLaunchVoice) { Text("Voice") }
             }
         }
 
@@ -974,19 +980,7 @@ private fun WatchPartyTabChatCard(party: devuz.tv.runtime.AndroidWatchPartyServi
                     }
                 }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                WATCH_PARTY_QUICK_EMOJIS.forEach { emoji ->
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(TvColors.SurfaceHigh)
-                            .clickable { party.sendReaction(emoji) }
-                            .padding(horizontal = 9.dp, vertical = 5.dp),
-                    ) {
-                        Text(emoji, fontSize = 15.sp)
-                    }
-                }
-            }
+            WatchPartyEmojiStrip(onEmoji = { party.sendReaction(it) })
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = chatDraft,

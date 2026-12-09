@@ -593,7 +593,38 @@ fun TvPlayerScreen(
                     .focusable()
                     .onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        if (showOverlay) interactionTick += 1
                         when (ev.nativeKeyEvent.keyCode) {
+                            AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                                if (!party.isParticipant) {
+                                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                }
+                                showOverlay = true
+                                interactionTick += 1
+                                true
+                            }
+                            AndroidKeyEvent.KEYCODE_MEDIA_PLAY -> {
+                                if (!party.isParticipant) exoPlayer.play()
+                                showOverlay = true
+                                interactionTick += 1
+                                true
+                            }
+                            AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                                if (!party.isParticipant) exoPlayer.pause()
+                                showOverlay = true
+                                interactionTick += 1
+                                true
+                            }
+                            AndroidKeyEvent.KEYCODE_MEDIA_REWIND -> {
+                                if (!party.isParticipant) seekByMs(-10_000L)
+                                showOverlay = true
+                                true
+                            }
+                            AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                                if (!party.isParticipant) seekByMs(10_000L)
+                                showOverlay = true
+                                true
+                            }
                             AndroidKeyEvent.KEYCODE_DPAD_LEFT -> if (!showOverlay && !party.isParticipant) {
                                 seekByMs(-10_000L)
                                 showOverlay = true
@@ -956,32 +987,18 @@ fun TvPlayerScreen(
                                 }
                             }
                             if (party.active) {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(TvColors.SurfaceHigh)
-                                        .border(1.dp, TvColors.Hairline, RoundedCornerShape(20.dp))
-                                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    WATCH_PARTY_QUICK_EMOJIS.forEach { emoji ->
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .clickable {
-                                                    interactionTick += 1
-                                                    party.sendReaction(emoji)
-                                                }
-                                                .padding(horizontal = 6.dp, vertical = 3.dp),
-                                        ) {
-                                            Text(emoji, fontSize = 16.sp)
-                                        }
-                                    }
-                                }
+                                WatchPartyEmojiStrip(
+                                    onEmoji = { emoji ->
+                                        interactionTick += 1
+                                        party.sendReaction(emoji)
+                                    },
+                                )
                             }
                             if (isTv) {
-                                TvFocusButton(onClick = onClose) { Text("Exit") }
+                                TvFocusButton(
+                                    onClick = onClose,
+                                    modifier = if (party.isParticipant) Modifier.focusRequester(playBtnFocus) else Modifier,
+                                ) { Text("Exit") }
                             }
                         }
                     }
@@ -1194,10 +1211,51 @@ private fun WatchPartyChatPeekPill(peek: WatchPartyChatMessage?, modifier: Modif
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+internal fun WatchPartyEmojiStrip(onEmoji: (String) -> Unit) {
+    if (LocalIsTv.current) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            WATCH_PARTY_QUICK_EMOJIS.forEach { emoji ->
+                TvFocusButton(
+                    onClick = { onEmoji(emoji) },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) { Text(emoji, fontSize = 15.sp) }
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(TvColors.SurfaceHigh)
+                .border(1.dp, TvColors.Hairline, RoundedCornerShape(20.dp))
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WATCH_PARTY_QUICK_EMOJIS.forEach { emoji ->
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onEmoji(emoji) }
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                ) {
+                    Text(emoji, fontSize = 16.sp)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun PlayerWatchPartyDrawer(vm: TvViewModel, modifier: Modifier = Modifier) {
     val party = vm.watchParty
+    val isTv = LocalIsTv.current
     var draft by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val hideFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (isTv) runCatching { hideFocus.requestFocus() }
+    }
     LaunchedEffect(party.messages.size) {
         if (party.messages.isNotEmpty()) listState.animateScrollToItem(party.messages.lastIndex)
     }
@@ -1219,19 +1277,16 @@ private fun PlayerWatchPartyDrawer(vm: TvViewModel, modifier: Modifier = Modifie
                 Text("Room ${party.code.orEmpty()}", color = TvColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Text("${party.members.size} watching", color = TvColors.TextMuted, fontSize = 12.sp)
             }
-            TvFocusButton(onClick = { party.closeChatDrawer() }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+            TvFocusButton(
+                onClick = { party.closeChatDrawer() },
+                modifier = Modifier.focusRequester(hideFocus),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            ) {
                 Text("Hide", fontSize = 12.sp)
             }
         }
 
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            WATCH_PARTY_QUICK_EMOJIS.forEach { emoji ->
-                TvFocusButton(
-                    onClick = { party.sendReaction(emoji) },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                ) { Text(emoji, fontSize = 14.sp) }
-            }
-        }
+        WatchPartyEmojiStrip(onEmoji = { party.sendReaction(it) })
 
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (party.messages.isEmpty()) {

@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.media.AudioManager
 import android.net.Uri
 import android.view.KeyEvent as AndroidKeyEvent
+import android.view.LayoutInflater
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -71,15 +72,19 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import com.lagradost.cloudstream3.utils.ExtractorLink
+import devuz.tv.R
 import devuz.tv.TvPlaybackSession
 import devuz.tv.TvViewModel
 import devuz.tv.runtime.PlayerSyncSnapshot
@@ -122,6 +127,8 @@ fun TvPlayerScreen(
     var scrubFraction by remember { mutableFloatStateOf(0f) }
     var isPlaying by remember { mutableStateOf(true) }
     var gestureBadge by remember { mutableStateOf<String?>(null) }
+    var playerNotice by remember(session) { mutableStateOf<String?>(null) }
+    var triedAutoSkip by remember(session) { mutableIntStateOf(0) }
     val playBtnFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
 
@@ -132,7 +139,8 @@ fun TvPlayerScreen(
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
-        ExoPlayer.Builder(context)
+        val renderersFactory = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+        ExoPlayer.Builder(context, renderersFactory)
             .setAudioAttributes(attrs, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -149,6 +157,32 @@ fun TvPlayerScreen(
         val mediaSession = MediaSession.Builder(context, exoPlayer).build()
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+            override fun onTracksChanged(tracks: Tracks) {
+                val videoGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+                val hasSupportedVideo = videoGroups.isEmpty() || videoGroups.any { it.isSupported }
+                if (!hasSupportedVideo) {
+                    if (linkIndex + 1 < session.links.size && triedAutoSkip < session.links.size - 1) {
+                        triedAutoSkip += 1
+                        val nextIdx = linkIndex + 1
+                        playerNotice = "Unsupported video codec on Source ${linkIndex + 1}, switching to Source ${nextIdx + 1}..."
+                        linkIndex = nextIdx
+                    } else {
+                        playerNotice = "Unsupported video codec on this source — tap Source to switch."
+                    }
+                } else {
+                    playerNotice = null
+                }
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                if (linkIndex + 1 < session.links.size && triedAutoSkip < session.links.size - 1) {
+                    triedAutoSkip += 1
+                    val nextIdx = linkIndex + 1
+                    playerNotice = "Source ${linkIndex + 1} failed (${error.errorCodeName}), trying Source ${nextIdx + 1}..."
+                    linkIndex = nextIdx
+                } else {
+                    playerNotice = "Playback error: ${error.localizedMessage ?: error.errorCodeName}"
+                }
+            }
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED && !party.isParticipant && session.allItems.nextAfter(session.playable) != null) {
                     onNextEpisode()
@@ -372,9 +406,7 @@ fun TvPlayerScreen(
     Box(modifier = baseModifier) {
         AndroidView(
             factory = { ctx ->
-                PlayerView(ctx).apply {
-                    useController = false
-                    keepScreenOn = true
+                (LayoutInflater.from(ctx).inflate(R.layout.devuz_player_view, null, false) as PlayerView).apply {
                     player = exoPlayer
                 }
             },
@@ -382,7 +414,7 @@ fun TvPlayerScreen(
         )
 
         if (!inPipMode) {
-            gestureBadge?.let { pill ->
+            (gestureBadge ?: playerNotice)?.let { pill ->
                 Box(
                     modifier = Modifier
                         .align(Alignment.Center)
@@ -390,7 +422,7 @@ fun TvPlayerScreen(
                         .background(Color(0xCC000000))
                         .padding(horizontal = 20.dp, vertical = 10.dp),
                 ) {
-                    Text(pill, color = TvColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(pill, color = TvColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
 

@@ -198,7 +198,7 @@ class PluginCompatibilityTest {
         val dex = minimalDex(
             listOf(
                 "Ldemo/Cs3Plugin;" to "Ldemo/missing/SuperBase;",
-                "Lcom/phisher98/cf/Bypass;" to "Ldemo/ignored/CfOnly;",
+                "Lcom/phisher98/cf/CfSilentSolver;" to "Ldemo/ignored/CfOnly;",
             ),
         )
         val cs3 = File(dir, "plugin-${System.nanoTime()}.cs3")

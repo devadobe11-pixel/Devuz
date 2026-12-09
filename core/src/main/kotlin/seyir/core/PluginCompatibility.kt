@@ -222,6 +222,7 @@ object PluginCompatibility {
         "android/os/Handler",
         "android/os/Looper",
         "android/os/Bundle",
+        "android/os/IBinder",
         "android/os/Message",
         "android/os/SystemClock",
         "android/util/AttributeSet",

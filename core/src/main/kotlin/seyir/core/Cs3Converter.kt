@@ -82,7 +82,12 @@ object Cs3Converter {
             }
     }
 
-    // Replaced by parent-first desktop shims in :core so bundled Android Dialog/WebView helpers don't conflict.
-    internal fun isReplacedAndroidBundle(entryName: String): Boolean =
-        entryName.startsWith("com/phisher98/cf/") || entryName.startsWith("com/phisher98/donation/")
+    // Only strip exact classes replaced by :core shims; keep bundled helpers like CfWebViewDialog/CfPrefs/CfTools intact.
+    internal fun isReplacedAndroidBundle(entryName: String): Boolean {
+        val clean = entryName.removeSuffix(".class")
+        val bare = clean.substringBefore('$')
+        return bare == "com/phisher98/cf/CfSilentSolver" ||
+            bare == "com/phisher98/cf/CfSite" ||
+            bare == "com/phisher98/donation/DonationManager"
+    }
 }

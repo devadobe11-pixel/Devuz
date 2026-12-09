@@ -202,4 +202,26 @@ class CloudStreamShimsTest {
         assertFalse((Context().getSystemService("activity") as ActivityManager).isLowRamDevice())
         assertTrue(Context().getResources().getAssets().list("missing").isEmpty())
     }
+
+    @Test
+    fun androidUtilAndPhisherBundleShimsBehaveCorrectly() {
+        val target = File(tempDir, "atomic.json")
+        val af = android.util.AtomicFile(target)
+        val out = af.startWrite()
+        out.write("""{"ok":true,"n":42}""".toByteArray())
+        af.finishWrite(out)
+        val text = String(af.readFully())
+        android.util.JsonReader(text.reader()).use { jr ->
+            jr.beginObject()
+            assertEquals("ok", jr.nextName())
+            assertTrue(jr.nextBoolean())
+            assertEquals("n", jr.nextName())
+            assertEquals(42, jr.nextInt())
+            jr.endObject()
+        }
+        assertTrue(androidx.appcompat.app.AppCompatActivity() is android.app.Activity)
+        assertTrue(Cs3Converter.isReplacedAndroidBundle("com/phisher98/cf/CfSilentSolver.class"))
+        assertFalse(Cs3Converter.isReplacedAndroidBundle("com/phisher98/cf/CfWebViewDialog.class"))
+        assertFalse(Cs3Converter.isReplacedAndroidBundle("com/phisher98/cf/CfTools.class"))
+    }
 }

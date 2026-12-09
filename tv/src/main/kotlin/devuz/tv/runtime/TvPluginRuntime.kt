@@ -17,6 +17,7 @@ import com.lagradost.cloudstream3.utils.extractorApis
 import dalvik.system.DexClassLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import seyir.core.net.FragmentingSocketFactory
@@ -50,14 +51,21 @@ class TvPluginRuntime(private val context: Context) {
     var fragmentTlsEnabled: Boolean = true
 
     val okHttp: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .connectionPool(ConnectionPool(16, 3, TimeUnit.MINUTES))
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .dns(JsonDohDns(enabled = { dohEnabled }))
         .socketFactory(FragmentingSocketFactory(enabled = { fragmentTlsEnabled }))
         .addInterceptor(SplitFallbackInterceptor(enabled = { fragmentTlsEnabled }))
         .addInterceptor(CloudflareKiller.global)
+        .build()
+
+    // Faster connect/read timeouts for ExoPlayer streaming so stalled sources fail over quickly.
+    val streamHttp: OkHttpClient = okHttp.newBuilder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
     init {

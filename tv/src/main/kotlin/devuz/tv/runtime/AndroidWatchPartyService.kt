@@ -518,6 +518,7 @@ class AndroidWatchPartyService(
     fun openChatDrawer() {
         chatOpen = true
         unreadChat = false
+        chatPeek = null
     }
 
     fun closeChatDrawer() {

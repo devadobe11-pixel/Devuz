@@ -29,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -114,6 +115,7 @@ class TvViewModel(
     var loadingPlayLabel by mutableStateOf<String?>(null)
 
     val httpClient: OkHttpClient get() = runtime.okHttp
+    val streamClient: OkHttpClient get() = runtime.streamHttp
     var playerSnapshotProvider: (() -> PlayerSyncSnapshot?)? = null
     var playerParticipantApplier: ((paused: Boolean, speed: Double, seekToSec: Double?) -> Unit)? = null
 
@@ -407,35 +409,14 @@ class TvViewModel(
         }
         val cacheKey = "$provider|${playable.data}"
         val cached = prefetchedEpisode?.takeIf { it.first == cacheKey }
-        val playableLinks: List<ExtractorLink>
-        val subs: List<SubtitleFile>
-        if (cached != null) {
+        val collected = if (cached != null) {
             prefetchedEpisode = null
-            playableLinks = cached.second
-            subs = cached.third
+            CollectedEpisodeLinks(cached.second, cached.third, null)
         } else {
-            statusMessage = "Loading streams for ${playable.title}..."
-            val links = mutableListOf<ExtractorLink>()
-            val foundSubs = mutableListOf<SubtitleFile>()
-            val ok = runCatching {
-                withContext(Dispatchers.IO) {
-                    api.loadLinks(
-                        data = playable.data,
-                        isCasting = false,
-                        subtitleCallback = { synchronized(foundSubs) { foundSubs += it } },
-                        callback = { synchronized(links) { links += it } },
-                    )
-                }
-            }.onFailure { statusMessage = it.message ?: "Stream extraction failed." }.isSuccess
-            if (!ok) return false
-            playableLinks = links
-                .filter { it.url.startsWith("http://", true) || it.url.startsWith("https://", true) }
-                .sortedByDescending { qualityScore(it) }
-                .distinctBy { it.url }
-            subs = foundSubs.distinctBy { it.url }
+            collectPlayableLinks(api, playable, graceMs = LINK_GRACE_MS, maxMs = LINK_MAX_MS)
         }
-        if (playableLinks.isEmpty()) {
-            statusMessage = "No playable HTTP/HLS streams found."
+        if (collected.links.isEmpty()) {
+            statusMessage = collected.failure?.message ?: "No playable HTTP/HLS streams found."
             return false
         }
         statusMessage = null
@@ -446,8 +427,8 @@ class TvViewModel(
             posterUrl = posterUrl,
             playable = playable,
             allItems = allItems,
-            links = playableLinks,
-            subtitles = subs,
+            links = collected.links,
+            subtitles = collected.subtitles,
             resumeMs = resumeMs,
         )
         return true
@@ -459,25 +440,57 @@ class TvViewModel(
         if (prefetchedEpisode?.first == cacheKey || prefetchJob?.isActive == true) return
         val api = runtime.apis.firstOrNull { it.name == current.provider } ?: return
         prefetchJob = scope.launch(Dispatchers.IO) {
-            val links = mutableListOf<ExtractorLink>()
-            val subs = mutableListOf<SubtitleFile>()
-            runCatching {
-                api.loadLinks(
-                    data = next.data,
-                    isCasting = false,
-                    subtitleCallback = { synchronized(subs) { subs += it } },
-                    callback = { synchronized(links) { links += it } },
-                )
-            }.onSuccess {
-                val filtered = links
-                    .filter { it.url.startsWith("http://", true) || it.url.startsWith("https://", true) }
-                    .sortedByDescending { qualityScore(it) }
-                    .distinctBy { it.url }
-                if (filtered.isNotEmpty()) {
-                    prefetchedEpisode = Triple(cacheKey, filtered, subs.distinctBy { it.url })
-                }
+            val collected = collectPlayableLinks(api, next, graceMs = 6_000L, maxMs = LINK_MAX_MS)
+            if (collected.links.isNotEmpty()) {
+                prefetchedEpisode = Triple(cacheKey, collected.links, collected.subtitles)
             }
         }
+    }
+
+    private suspend fun collectPlayableLinks(
+        api: MainAPI,
+        playable: Playable,
+        graceMs: Long,
+        maxMs: Long,
+    ): CollectedEpisodeLinks {
+        val links = mutableListOf<ExtractorLink>()
+        val subs = mutableListOf<SubtitleFile>()
+        var failure: Throwable? = null
+        val job = scope.launch(Dispatchers.IO) {
+            runCatching {
+                api.loadLinks(
+                    data = playable.data,
+                    isCasting = false,
+                    subtitleCallback = { synchronized(subs) { if (subs.none { s -> s.url == it.url }) subs += it } },
+                    callback = {
+                        if (it.url.startsWith("http://", true) || it.url.startsWith("https://", true)) {
+                            synchronized(links) { if (links.none { cur -> cur.url == it.url }) links += it }
+                        }
+                    },
+                )
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                failure = err
+            }
+        }
+        try {
+            val startedAt = System.currentTimeMillis()
+            var firstLinkAt = 0L
+            while (job.isActive) {
+                delay(200L)
+                val now = System.currentTimeMillis()
+                val hasLink = synchronized(links) { links.isNotEmpty() }
+                if (hasLink && firstLinkAt == 0L) firstLinkAt = now
+                if (shouldStopCollectingLinks(hasLink, firstLinkAt, startedAt, now, graceMs, maxMs)) break
+            }
+        } finally {
+            job.cancel()
+        }
+        val ordered = synchronized(links) {
+            links.sortedByDescending { qualityScore(it) }.distinctBy { it.url }
+        }
+        val cleanSubs = synchronized(subs) { subs.distinctBy { it.url } }
+        return CollectedEpisodeLinks(ordered, cleanSubs, failure)
     }
 
     fun partyMediaFor(session: TvPlaybackSession): WatchPartyMedia {
@@ -723,4 +736,27 @@ class TvViewModel(
         // Phones frequently drop 4K 10-bit HEVC frames or stall; prefer <= 1080p first when enabled while keeping 4K selectable
         return if (!isTvDevice && storeState.settings.prefer1080pOnPhone && raw > 1080) 900 else raw
     }
+
+    private companion object {
+        const val LINK_GRACE_MS = 4_000L
+        const val LINK_MAX_MS = 25_000L
+    }
+}
+
+private data class CollectedEpisodeLinks(
+    val links: List<ExtractorLink>,
+    val subtitles: List<SubtitleFile>,
+    val failure: Throwable?,
+)
+
+internal fun shouldStopCollectingLinks(
+    hasAnyLink: Boolean,
+    firstLinkAtMs: Long,
+    startedAtMs: Long,
+    nowMs: Long,
+    graceMs: Long = 4_000L,
+    maxMs: Long = 25_000L,
+): Boolean {
+    if (hasAnyLink && firstLinkAtMs > 0L && nowMs - firstLinkAtMs >= graceMs) return true
+    return nowMs - startedAtMs >= maxMs
 }

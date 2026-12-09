@@ -60,7 +60,7 @@ class JsonDohDns(
     private data class CachedEntry(val addresses: List<InetAddress>, val expiresAtMs: Long)
 
     companion object {
-        private const val CACHE_TTL_MS = 60_000L
+        private const val CACHE_TTL_MS = 600_000L
         private val IPV4_LITERAL = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
         private val BYPASS_IPS = setOf("localhost", "1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4")
         private val mapper = jacksonObjectMapper()

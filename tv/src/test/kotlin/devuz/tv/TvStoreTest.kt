@@ -56,4 +56,12 @@ class TvStoreTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `stops link collection after grace window or max timeout`() {
+        assertFalse(shouldStopCollectingLinks(hasAnyLink = true, firstLinkAtMs = 1_000L, startedAtMs = 0L, nowMs = 4_500L, graceMs = 4_000L, maxMs = 25_000L))
+        assertTrue(shouldStopCollectingLinks(hasAnyLink = true, firstLinkAtMs = 1_000L, startedAtMs = 0L, nowMs = 5_000L, graceMs = 4_000L, maxMs = 25_000L))
+        assertFalse(shouldStopCollectingLinks(hasAnyLink = false, firstLinkAtMs = 0L, startedAtMs = 0L, nowMs = 24_000L, graceMs = 4_000L, maxMs = 25_000L))
+        assertTrue(shouldStopCollectingLinks(hasAnyLink = false, firstLinkAtMs = 0L, startedAtMs = 0L, nowMs = 25_000L, graceMs = 4_000L, maxMs = 25_000L))
+    }
 }

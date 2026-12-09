@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,12 +30,14 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
@@ -58,6 +62,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface as M3Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -226,8 +231,9 @@ private fun PhoneNavLayout(
                         modifier = Modifier.weight(1f),
                     )
                     vm.watchParty.code?.let { partyCode ->
+                        val chipLabel = if (vm.watchParty.unreadChat) "$partyCode •" else partyCode
                         FilterChipPill(
-                            label = partyCode,
+                            label = chipLabel,
                             selected = true,
                             onClick = { vm.selectTab(TvNavTab.WatchParty) },
                         )
@@ -770,6 +776,9 @@ private fun TvWatchPartyScreen(vm: TvViewModel, onShareText: (String, String) ->
                     }
                 }
             }
+            item {
+                WatchPartyTabChatCard(party = party)
+            }
         } else {
             item {
                 SettingSection("Join a Room") {
@@ -837,6 +846,93 @@ private fun TvWatchPartyScreen(vm: TvViewModel, onShareText: (String, String) ->
                         modifier = Modifier.weight(1f),
                     )
                     TvFocusButton(onClick = { vm.updateWatchPartyNickname(nickDraft) }) { Text("Save") }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WatchPartyTabChatCard(party: devuz.tv.runtime.AndroidWatchPartyService) {
+    var chatDraft by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    LaunchedEffect(party.messages.size) {
+        party.unreadChat = false
+        party.chatPeek = null
+        if (party.messages.isNotEmpty()) listState.animateScrollToItem(party.messages.lastIndex)
+    }
+
+    SettingSection("Room Chat") {
+        Column(
+            modifier = Modifier.fillMaxWidth().imePadding().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (party.messages.isEmpty()) {
+                Text("No messages yet. Say hi or drop a reaction!", color = TvColors.TextMuted, fontSize = 13.sp)
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 210.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(party.messages, key = { it.id }) { msg ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                if (msg.role == "host") "${msg.senderName} (Host):" else "${msg.senderName}:",
+                                color = if (msg.role == "host") TvColors.Accent else TvColors.TextSecondary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(msg.text, color = TvColors.Text, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                WATCH_PARTY_QUICK_EMOJIS.forEach { emoji ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(TvColors.SurfaceHigh)
+                            .clickable { party.sendReaction(emoji) }
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
+                    ) {
+                        Text(emoji, fontSize = 15.sp)
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = chatDraft,
+                    onValueChange = { chatDraft = it },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    placeholder = { Text("Message room...", color = TvColors.TextMuted) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = {
+                        party.sendChat(chatDraft)
+                        chatDraft = ""
+                    }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = TvColors.Accent,
+                        unfocusedBorderColor = TvColors.Hairline,
+                        focusedTextColor = TvColors.Text,
+                        unfocusedTextColor = TvColors.Text,
+                        focusedContainerColor = TvColors.Background,
+                        unfocusedContainerColor = TvColors.Background,
+                    ),
+                    modifier = Modifier.weight(1f),
+                )
+                TvFocusButton(
+                    onClick = {
+                        party.sendChat(chatDraft)
+                        chatDraft = ""
+                    },
+                    accent = true,
+                    enabled = chatDraft.isNotBlank(),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = TvColors.OnAccent, modifier = Modifier.size(18.dp))
                 }
             }
         }

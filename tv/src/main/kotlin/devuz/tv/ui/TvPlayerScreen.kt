@@ -9,8 +9,15 @@ import android.net.Uri
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -28,21 +35,27 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Pause
@@ -59,6 +72,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -69,10 +83,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -99,10 +117,14 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
@@ -117,11 +139,13 @@ import devuz.tv.TvViewModel
 import devuz.tv.runtime.PlayerSyncSnapshot
 import kotlinx.coroutines.delay
 import seyir.core.nextAfter
+import seyir.shared.WatchPartyChatMessage
+import seyir.shared.WatchPartyReaction
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val QUICK_REACTIONS = listOf("🔥", "😂", "😮", "👏", "❤️", "💀")
+internal val WATCH_PARTY_QUICK_EMOJIS = listOf("😂", "🔥", "😱", "❤️", "👏", "😭")
 
 private data class TrackOption(
     val label: String,
@@ -158,10 +182,14 @@ fun TvPlayerScreen(
     var activeMenu by remember { mutableStateOf<String?>(null) } // "sources" | "subs" | "audio" | null
     var forceLandscape by remember { mutableStateOf(!isTv) }
     var positionMs by remember(session) { mutableLongStateOf(session.resumeMs) }
-    var durationMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember(session) { mutableLongStateOf(0L) }
+    var pendingSeekMs by remember(session) { mutableLongStateOf(-1L) }
+    var pendingSeekAtMs by remember(session) { mutableLongStateOf(0L) }
+    var interactionTick by remember { mutableIntStateOf(0) }
     var scrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
     var isPlaying by remember { mutableStateOf(true) }
+    var isBuffering by remember(session) { mutableStateOf(true) }
     var gestureBadge by remember { mutableStateOf<String?>(null) }
     var playerNotice by remember(session) { mutableStateOf<String?>(null) }
     var triedAutoSkip by remember(session) { mutableIntStateOf(0) }
@@ -170,6 +198,9 @@ fun TvPlayerScreen(
     var doubleTapSeq by remember { mutableIntStateOf(0) }
     var prefetchedThisSession by remember(session) { mutableStateOf(false) }
 
+    val latestSession by rememberUpdatedState(session)
+    val latestOnNextEpisode by rememberUpdatedState(onNextEpisode)
+    val latestOnProgress by rememberUpdatedState(onProgress)
     val currentLinkIndex by rememberUpdatedState(linkIndex)
     val latestPositionMs by rememberUpdatedState(positionMs)
     val latestDurationMs by rememberUpdatedState(durationMs)
@@ -179,14 +210,16 @@ fun TvPlayerScreen(
     val currentLink = session.links[linkIndex.coerceIn(0, session.links.lastIndex)]
 
     fun advanceOrWarn(reason: String) {
+        val activeSession = latestSession
         val idx = currentLinkIndex
-        if (idx + 1 < session.links.size && triedAutoSkip < session.links.size - 1) {
+        if (idx + 1 < activeSession.links.size && triedAutoSkip < activeSession.links.size - 1) {
             triedAutoSkip += 1
             val nextIdx = idx + 1
             playerNotice = "$reason — switching to Source ${nextIdx + 1}..."
             linkIndex = nextIdx
         } else {
             playerNotice = reason
+            isBuffering = false
         }
     }
 
@@ -198,26 +231,39 @@ fun TvPlayerScreen(
         val renderersFactory = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 35_000, 1_000, 1_500)
+            .build()
         ExoPlayer.Builder(context, renderersFactory)
+            .setLoadControl(loadControl)
             .setAudioAttributes(attrs, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
-            .apply { playWhenReady = true }
+            .apply {
+                setSeekParameters(SeekParameters.EXACT)
+                playWhenReady = true
+            }
+    }
+
+    fun seekToTargetMs(targetMs: Long) {
+        val clean = targetMs.coerceAtLeast(0L)
+        pendingSeekMs = clean
+        pendingSeekAtMs = System.currentTimeMillis()
+        positionMs = clean
+        interactionTick += 1
+        exoPlayer.seekTo(clean)
     }
 
     fun seekByMs(deltaMs: Long) {
         val dur = exoPlayer.duration.takeIf { it > 0L } ?: latestDurationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
-        val target = (exoPlayer.currentPosition + deltaMs).coerceIn(0L, dur)
-        positionMs = target
-        exoPlayer.seekTo(target)
+        val base = if (pendingSeekMs >= 0L) pendingSeekMs else exoPlayer.currentPosition.coerceAtLeast(0L)
+        seekToTargetMs((base + deltaMs).coerceIn(0L, dur))
     }
 
     fun seekToFraction(fraction: Float) {
         val dur = exoPlayer.duration.takeIf { it > 0L } ?: latestDurationMs
         if (dur <= 0L) return
-        val target = (fraction.coerceIn(0f, 1f) * dur).toLong()
-        positionMs = target
-        exoPlayer.seekTo(target)
+        seekToTargetMs((fraction.coerceIn(0f, 1f) * dur).toLong())
     }
 
     DisposableEffect(isTv, forceLandscape) {
@@ -225,7 +271,8 @@ fun TvPlayerScreen(
         onDispose { onSetFullscreen(false, false) }
     }
 
-    DisposableEffect(exoPlayer, session) {
+    // Lifecycle ties to exoPlayer, NOT session, so Next Ep doesn't release the active player.
+    DisposableEffect(exoPlayer) {
         val mediaSession = MediaSession.Builder(context, exoPlayer).build()
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
@@ -243,14 +290,18 @@ fun TvPlayerScreen(
                 advanceOrWarn("Source ${currentLinkIndex + 1} failed (${error.errorCodeName})")
             }
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED && !party.isParticipant && session.allItems.nextAfter(session.playable) != null) {
-                    onNextEpisode()
+                isBuffering = state == Player.STATE_BUFFERING
+                if (state == Player.STATE_READY) playerNotice = null
+                val activeSession = latestSession
+                if (state == Player.STATE_ENDED && !party.isParticipant && activeSession.allItems.nextAfter(activeSession.playable) != null) {
+                    latestOnNextEpisode()
                 }
             }
         }
         val analytics = object : AnalyticsListener {
             override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
                 playerNotice = null
+                isBuffering = false
             }
             override fun onVideoCodecError(eventTime: AnalyticsListener.EventTime, videoCodecError: Exception) {
                 advanceOrWarn("Decoder error on Source ${currentLinkIndex + 1}")
@@ -266,7 +317,7 @@ fun TvPlayerScreen(
                 positionSec = exoPlayer.currentPosition.coerceAtLeast(0L) / 1000.0,
                 paused = !exoPlayer.isPlaying,
                 speed = exoPlayer.playbackParameters.speed.toDouble(),
-                media = vm.partyMediaFor(session),
+                media = vm.partyMediaFor(latestSession),
             )
         }
         vm.playerParticipantApplier = { paused, speed, seekToSec ->
@@ -278,6 +329,8 @@ fun TvPlayerScreen(
             }
             if (seekToSec != null) {
                 val targetMs = (seekToSec * 1000.0).toLong().coerceAtLeast(0L)
+                pendingSeekMs = targetMs
+                pendingSeekAtMs = System.currentTimeMillis()
                 positionMs = targetMs
                 exoPlayer.seekTo(targetMs)
             }
@@ -287,7 +340,6 @@ fun TvPlayerScreen(
             vm.playerSnapshotProvider = null
             vm.playerParticipantApplier = null
             onRegisterBackgroundPause(null)
-            onProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
             exoPlayer.removeListener(listener)
             exoPlayer.removeAnalyticsListener(analytics)
             mediaSession.release()
@@ -295,14 +347,24 @@ fun TvPlayerScreen(
         }
     }
 
+    DisposableEffect(session) {
+        onDispose {
+            latestOnProgress(exoPlayer.currentPosition.coerceAtLeast(0L), exoPlayer.duration.coerceAtLeast(0L))
+        }
+    }
+
     LaunchedEffect(session, linkIndex, extSubIndex) {
+        isBuffering = true
         val link = session.links[linkIndex.coerceIn(0, session.links.lastIndex)]
         val headers = buildHttpHeaders(link)
-        val dataSourceFactory = OkHttpDataSource.Factory(vm.httpClient).apply {
+        val dataSourceFactory = OkHttpDataSource.Factory(vm.streamClient).apply {
             headers["User-Agent"]?.let(::setUserAgent)
             if (headers.isNotEmpty()) setDefaultRequestProperties(headers)
         }
-        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+        val extractorsFactory = DefaultExtractorsFactory()
+            .setConstantBitrateSeekingEnabled(true)
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
+            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(1))
         val subConfigs = session.subtitles.getOrNull(extSubIndex)?.let { sub ->
             listOf(
                 MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
@@ -327,7 +389,11 @@ fun TvPlayerScreen(
             .setSubtitleConfigurations(subConfigs)
             .build()
 
-        val seekTarget = if (linkIndex == 0 && latestPositionMs > 0L) latestPositionMs else exoPlayer.currentPosition.coerceAtLeast(0L)
+        val seekTarget = latestPositionMs.coerceAtLeast(0L)
+        if (seekTarget > 0L) {
+            pendingSeekMs = seekTarget
+            pendingSeekAtMs = System.currentTimeMillis()
+        }
         exoPlayer.setMediaSource(mediaSourceFactory.createMediaSource(mediaItem))
         exoPlayer.prepare()
         if (seekTarget > 0L) exoPlayer.seekTo(seekTarget)
@@ -342,22 +408,35 @@ fun TvPlayerScreen(
         val stepMs = if (showOverlay) 250L else 1000L
         while (true) {
             if (!scrubbing) {
-                positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-                durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                val actualPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val actualDur = exoPlayer.duration.coerceAtLeast(0L)
+                if (actualDur > 0L) durationMs = actualDur
+                if (pendingSeekMs >= 0L) {
+                    val settled = abs(actualPos - pendingSeekMs) <= 2_500L ||
+                        (System.currentTimeMillis() - pendingSeekAtMs > 2_800L && exoPlayer.playbackState == Player.STATE_READY)
+                    if (settled) {
+                        pendingSeekMs = -1L
+                        positionMs = actualPos
+                    } else {
+                        positionMs = pendingSeekMs
+                    }
+                } else {
+                    positionMs = actualPos
+                }
                 if (!prefetchedThisSession && durationMs > 0L && positionMs >= (durationMs * 0.75).toLong()) {
                     prefetchedThisSession = true
-                    vm.prefetchNextEpisode(session)
+                    vm.prefetchNextEpisode(latestSession)
                 }
             }
             val saveEvery = if (showOverlay) 40 else 10
             if (tick++ % saveEvery == 0 && durationMs > 0L) {
-                onProgress(positionMs, durationMs)
+                latestOnProgress(positionMs, durationMs)
             }
             delay(stepMs)
         }
     }
 
-    LaunchedEffect(showOverlay, activeMenu, isPlaying, party.chatOpen, scrubbing, vm.loadingPlayData) {
+    LaunchedEffect(showOverlay, activeMenu, isPlaying, party.chatOpen, scrubbing, vm.loadingPlayData, interactionTick) {
         if (showOverlay && activeMenu == null && !party.chatOpen && !scrubbing && isPlaying && vm.loadingPlayData == null) {
             delay(4000L)
             showOverlay = false
@@ -487,8 +566,7 @@ fun TvPlayerScreen(
                                 }
                             }
                             if (axis == 1 && !party.isParticipant && totalDur > 0L) {
-                                positionMs = pendingSeekMs
-                                exoPlayer.seekTo(pendingSeekMs)
+                                seekToTargetMs(pendingSeekMs)
                             }
                         }
                     }
@@ -559,7 +637,8 @@ fun TvPlayerScreen(
                 }
             }
 
-            (gestureBadge ?: playerNotice ?: vm.statusMessage)?.let { pill ->
+            val centerNotice = gestureBadge ?: playerNotice ?: if (vm.loadingPlayLabel == null) vm.statusMessage else null
+            centerNotice?.let { pill ->
                 Box(
                     modifier = Modifier
                         .align(Alignment.Center)
@@ -569,6 +648,14 @@ fun TvPlayerScreen(
                 ) {
                     Text(pill, color = TvColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
+            }
+
+            if (isBuffering && vm.loadingPlayLabel == null && centerNotice == null) {
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center).size(36.dp),
+                    strokeWidth = 3.dp,
+                    color = TvColors.Accent,
+                )
             }
 
             vm.loadingPlayLabel?.let { loadingText ->
@@ -589,24 +676,24 @@ fun TvPlayerScreen(
                 }
             }
 
-            if (party.reactions.isNotEmpty()) {
-                Row(
+            // Desktop-style floating emojis (bare glyph + shadow, 850ms rise & fade)
+            if (party.active && party.reactions.isNotEmpty()) {
+                WatchPartyReactionOverlay(
+                    reactions = party.reactions,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 24.dp, bottom = if (showOverlay) 120.dp else 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    party.reactions.takeLast(4).forEach { r ->
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xAA000000))
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                        ) {
-                            Text("${r.emoji} ${r.senderName}", color = TvColors.Text, fontSize = 13.sp)
-                        }
-                    }
-                }
+                        .padding(start = 24.dp, bottom = if (showOverlay) 126.dp else 32.dp),
+                )
+            }
+
+            // 2.5s incoming chat peek when drawer is closed
+            if (party.active && !party.chatOpen) {
+                WatchPartyChatPeekPill(
+                    peek = party.chatPeek,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 24.dp, bottom = if (showOverlay) 114.dp else 24.dp),
+                )
             }
 
             if (showOverlay && !party.chatOpen) {
@@ -637,13 +724,36 @@ fun TvPlayerScreen(
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (party.active) {
-                                TvFocusButton(onClick = { party.openChatDrawer() }, accent = true, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-                                    val dot = if (party.unreadChat) " •" else ""
-                                    Text("${party.code.orEmpty()} (${party.members.size})$dot", fontSize = 12.sp)
-                                }
-                                if (!isTv && party.code != null) {
-                                    PlayerIconBtn(Icons.Rounded.Share, "Share Code") {
-                                        onShareText("Devuz Watch Party", "Join room ${party.code}")
+                                FilterChipPill(
+                                    label = "${party.code.orEmpty()} (${party.members.size})",
+                                    selected = false,
+                                    onClick = {
+                                        if (!isTv && party.code != null) {
+                                            onShareText("Devuz Watch Party", "Join room ${party.code}")
+                                        } else {
+                                            party.openChatDrawer()
+                                        }
+                                    },
+                                )
+                                if (isTv) {
+                                    TvFocusButton(onClick = { party.openChatDrawer() }, accent = party.unreadChat, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+                                        Text(if (party.unreadChat) "Chat •" else "Chat", fontSize = 12.sp)
+                                    }
+                                } else {
+                                    Box {
+                                        PlayerIconBtn(Icons.AutoMirrored.Rounded.Chat, "Watch Party Chat") {
+                                            party.openChatDrawer()
+                                        }
+                                        if (party.unreadChat) {
+                                            Box(
+                                                Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(top = 8.dp, end = 8.dp)
+                                                    .size(8.dp)
+                                                    .clip(CircleShape)
+                                                    .background(TvColors.Accent),
+                                            )
+                                        }
                                     }
                                 }
                             } else {
@@ -669,7 +779,7 @@ fun TvPlayerScreen(
                     }
 
                     // Center mobile Play / Pause & -10s / +10s circles
-                    if (!isTv && !party.isParticipant && vm.loadingPlayData == null) {
+                    if (!isTv && !party.isParticipant && vm.loadingPlayData == null && !isBuffering) {
                         Row(
                             modifier = Modifier.align(Alignment.Center),
                             horizontalArrangement = Arrangement.spacedBy(36.dp),
@@ -827,6 +937,31 @@ fun TvPlayerScreen(
                                     }
                                 }
                             }
+                            if (party.active) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(TvColors.SurfaceHigh)
+                                        .border(1.dp, TvColors.Hairline, RoundedCornerShape(20.dp))
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    WATCH_PARTY_QUICK_EMOJIS.forEach { emoji ->
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    interactionTick += 1
+                                                    party.sendReaction(emoji)
+                                                }
+                                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                                        ) {
+                                            Text(emoji, fontSize = 16.sp)
+                                        }
+                                    }
+                                }
+                            }
                             if (isTv) {
                                 TvFocusButton(onClick = onClose) { Text("Exit") }
                             }
@@ -960,17 +1095,104 @@ private fun extractTrackOptions(tracks: Tracks, type: Int, fallbackPrefix: Strin
     return result
 }
 
+@Composable
+private fun WatchPartyReactionOverlay(reactions: List<WatchPartyReaction>, modifier: Modifier) {
+    val recent = reactions.takeLast(8)
+    if (recent.isEmpty()) return
+    Box(modifier.size(width = 160.dp, height = 140.dp)) {
+        recent.forEach { reaction ->
+            key(reaction.id) {
+                FloatingPartyEmoji(reaction, Modifier.align(Alignment.BottomStart))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingPartyEmoji(reaction: WatchPartyReaction, modifier: Modifier) {
+    val progress = remember(reaction.id) { Animatable(0f) }
+    LaunchedEffect(reaction.id) {
+        progress.animateTo(1f, tween(durationMillis = 850, easing = LinearEasing))
+    }
+    val p = progress.value
+    if (p >= 1f) return
+    val xOffset = remember(reaction.id) { ((reaction.id.hashCode() and 0x7FFF) % 92).dp }
+    val alpha = when {
+        p < 0.12f -> p / 0.12f
+        p < 0.55f -> 1f
+        else -> (1f - p) / 0.45f
+    }.coerceIn(0f, 1f)
+    val scale = when {
+        p < 0.16f -> 0.55f + (p / 0.16f) * 0.7f
+        p < 0.30f -> 1.25f - ((p - 0.16f) / 0.14f) * 0.25f
+        else -> 1f
+    }
+    val liftPx = with(LocalDensity.current) { 96.dp.toPx() } * p
+    Text(
+        reaction.emoji,
+        modifier = modifier
+            .offset(x = xOffset)
+            .graphicsLayer {
+                translationY = -liftPx
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha
+            },
+        fontSize = 28.sp,
+        style = androidx.compose.ui.text.TextStyle(
+            shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 6f),
+        ),
+    )
+}
+
+@Composable
+private fun WatchPartyChatPeekPill(peek: WatchPartyChatMessage?, modifier: Modifier) {
+    var shown by remember { mutableStateOf<WatchPartyChatMessage?>(null) }
+    LaunchedEffect(peek?.id) {
+        val msg = peek ?: run {
+            shown = null
+            return@LaunchedEffect
+        }
+        shown = msg
+        delay(2_500L)
+        if (shown?.id == msg.id) shown = null
+    }
+    AnimatedVisibility(shown != null, modifier, enter = fadeIn(tween(150)), exit = fadeOut(tween(260))) {
+        val msg = shown ?: return@AnimatedVisibility
+        Text(
+            "${msg.senderName}: ${msg.text}",
+            modifier = Modifier
+                .shadow(8.dp, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xD8161619))
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            color = TvColors.Text,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlayerWatchPartyDrawer(vm: TvViewModel, modifier: Modifier = Modifier) {
     val party = vm.watchParty
     var draft by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    LaunchedEffect(party.messages.size) {
+        if (party.messages.isNotEmpty()) listState.animateScrollToItem(party.messages.lastIndex)
+    }
+
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .width(300.dp)
+            .widthIn(min = 280.dp, max = 340.dp)
             .background(Color(0xEE151519))
             .border(1.dp, TvColors.Outline)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .navigationBarsPadding()
+            .imePadding()
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -985,7 +1207,7 @@ private fun PlayerWatchPartyDrawer(vm: TvViewModel, modifier: Modifier = Modifie
         }
 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            QUICK_REACTIONS.forEach { emoji ->
+            WATCH_PARTY_QUICK_EMOJIS.forEach { emoji ->
                 TvFocusButton(
                     onClick = { party.sendReaction(emoji) },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
@@ -993,8 +1215,13 @@ private fun PlayerWatchPartyDrawer(vm: TvViewModel, modifier: Modifier = Modifie
             }
         }
 
-        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(party.messages) { msg ->
+        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (party.messages.isEmpty()) {
+                item {
+                    Text("No messages yet.", color = TvColors.TextMuted, fontSize = 12.sp)
+                }
+            }
+            items(party.messages, key = { it.id }) { msg ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1002,7 +1229,12 @@ private fun PlayerWatchPartyDrawer(vm: TvViewModel, modifier: Modifier = Modifie
                         .background(TvColors.SurfaceHigh)
                         .padding(8.dp),
                 ) {
-                    Text(msg.senderName, color = TvColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (msg.role == "host") "${msg.senderName} (Host)" else msg.senderName,
+                        color = if (msg.role == "host") TvColors.Accent else TvColors.TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
                     Text(msg.text, color = TvColors.Text, fontSize = 13.sp)
                 }
             }
@@ -1037,7 +1269,9 @@ private fun PlayerWatchPartyDrawer(vm: TvViewModel, modifier: Modifier = Modifie
                 accent = true,
                 enabled = draft.isNotBlank(),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-            ) { Text("Send", fontSize = 12.sp) }
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = TvColors.OnAccent, modifier = Modifier.size(16.dp))
+            }
         }
 
         TvFocusButton(onClick = { party.close() }, danger = true, modifier = Modifier.fillMaxWidth()) {

@@ -113,6 +113,7 @@ class TvViewModel(
     var updatingApp by mutableStateOf(false)
     var loadingPlayData by mutableStateOf<String?>(null)
     var loadingPlayLabel by mutableStateOf<String?>(null)
+    var currentPlaylist by mutableStateOf<List<Playable>>(emptyList())
 
     val httpClient: OkHttpClient get() = runtime.okHttp
     val streamClient: OkHttpClient get() = runtime.streamHttp
@@ -420,6 +421,7 @@ class TvViewModel(
             return false
         }
         statusMessage = null
+        currentPlaylist = allItems
         playerSession = TvPlaybackSession(
             provider = provider,
             loadUrl = loadUrl,
@@ -435,14 +437,45 @@ class TvViewModel(
     }
 
     fun prefetchNextEpisode(current: TvPlaybackSession) {
-        val next = current.allItems.nextAfter(current.playable) ?: return
+        val next = (currentPlaylist.ifEmpty { current.allItems }).nextAfter(current.playable) ?: return
         val cacheKey = "${current.provider}|${next.data}"
         if (prefetchedEpisode?.first == cacheKey || prefetchJob?.isActive == true) return
         val api = runtime.apis.firstOrNull { it.name == current.provider } ?: return
         prefetchJob = scope.launch(Dispatchers.IO) {
-            val collected = collectPlayableLinks(api, next, graceMs = 6_000L, maxMs = LINK_MAX_MS)
+            val collected = collectPlayableLinks(api, next, graceMs = 4_000L, maxMs = LINK_MAX_MS)
             if (collected.links.isNotEmpty()) {
                 prefetchedEpisode = Triple(cacheKey, collected.links, collected.subtitles)
+            }
+        }
+    }
+
+    fun resumeFromHistory(entry: TvWatchEntry) {
+        val target = Playable(
+            title = entry.itemTitle,
+            data = entry.itemData,
+            season = entry.season,
+            episode = entry.episode,
+            posterUrl = entry.posterUrl,
+        )
+        playItem(
+            provider = entry.provider,
+            loadUrl = entry.loadUrl,
+            showName = entry.showName,
+            posterUrl = entry.posterUrl,
+            playable = target,
+            allItems = listOf(target),
+            resumeMs = entry.positionMs,
+        )
+        val api = runtime.apis.firstOrNull { it.name == entry.provider } ?: return
+        scope.launch(Dispatchers.IO) {
+            val items = runCatching { api.load(entry.loadUrl)?.playables(TvEpisodeLabels) }.getOrNull().orEmpty()
+            if (items.isNotEmpty()) {
+                withContext(Dispatchers.Main) {
+                    val active = playerSession
+                    if (active != null && active.loadUrl == entry.loadUrl && active.playable.data == entry.itemData) {
+                        currentPlaylist = items
+                    }
+                }
             }
         }
     }
@@ -519,16 +552,34 @@ class TvViewModel(
     }
 
     fun playNextEpisode(current: TvPlaybackSession) {
-        val next = current.allItems.nextAfter(current.playable) ?: return
+        val items = currentPlaylist.ifEmpty { current.allItems }
+        val next = items.nextAfter(current.playable) ?: return
         playItem(
             provider = current.provider,
             loadUrl = current.loadUrl,
             showName = current.showName,
             posterUrl = current.posterUrl,
             playable = next,
-            allItems = current.allItems,
+            allItems = items,
             resumeMs = 0L,
         )
+    }
+
+    fun removeHistoryEntry(entry: TvWatchEntry) {
+        scope.launch(Dispatchers.IO) {
+            store.removeHistoryEntry(entry.showKey)
+            withContext(Dispatchers.Main) { storeState = store.state }
+        }
+    }
+
+    fun clearHistory() {
+        scope.launch(Dispatchers.IO) {
+            store.clearHistory()
+            withContext(Dispatchers.Main) {
+                storeState = store.state
+                statusMessage = "Watch history cleared."
+            }
+        }
     }
 
     fun saveProgress(session: TvPlaybackSession, positionMs: Long, durationMs: Long) {
@@ -738,8 +789,8 @@ class TvViewModel(
     }
 
     private companion object {
-        const val LINK_GRACE_MS = 4_000L
-        const val LINK_MAX_MS = 25_000L
+        const val LINK_GRACE_MS = 1_500L
+        const val LINK_MAX_MS = 15_000L
     }
 }
 

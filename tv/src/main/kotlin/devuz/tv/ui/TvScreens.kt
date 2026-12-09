@@ -941,11 +941,42 @@ private fun WatchPartyTabChatCard(party: devuz.tv.runtime.AndroidWatchPartyServi
 
 @Composable
 private fun TvContinueScreen(vm: TvViewModel) {
-    val entries = vm.storeState.history.filterNot { it.finished }
-    val minCell = if (LocalIsTv.current) 152.dp else 108.dp
+    val isTv = LocalIsTv.current
+    val entries = vm.storeState.history.filterNot { it.finished }.distinctBy { it.showKey }
+    val minCell = if (isTv) 152.dp else 108.dp
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (LocalIsTv.current) {
-            Text("Continue watching", color = TvColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            if (isTv) {
+                Text("Continue watching", color = TvColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            } else {
+                Text("${entries.size} title(s)", color = TvColors.TextMuted, fontSize = 13.sp)
+            }
+            if (vm.storeState.history.isNotEmpty()) {
+                TvFocusButton(
+                    onClick = { vm.clearHistory() },
+                    danger = true,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text("Clear History", fontSize = 12.sp)
+                }
+            }
+        }
+        vm.loadingPlayLabel?.let { loadingText ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(TvColors.Surface)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.5.dp, color = TvColors.Accent)
+                Text(loadingText, color = TvColors.Text, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TvFocusButton(onClick = { vm.cancelPlayLoading() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text("Cancel", fontSize = 12.sp)
+                }
+            }
         }
         if (entries.isEmpty()) {
             Text("Nothing in progress yet.", color = TvColors.TextMuted, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
@@ -957,14 +988,29 @@ private fun TvContinueScreen(vm: TvViewModel) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(bottom = 16.dp),
         ) {
-            items(entries) { entry ->
-                TvPosterCard(
-                    title = entry.showName,
-                    posterUrl = entry.posterUrl,
-                    subtitle = entry.itemTitle,
-                    progress = entry.progress,
-                    onClick = { vm.openDetail(entry.provider, entry.loadUrl, entry.showName, entry.posterUrl) },
-                )
+            items(entries, key = { it.showKey }) { entry ->
+                Box {
+                    TvPosterCard(
+                        title = entry.showName,
+                        posterUrl = entry.posterUrl,
+                        subtitle = entry.itemTitle,
+                        progress = entry.progress,
+                        onClick = { vm.resumeFromHistory(entry) },
+                    )
+                    if (!isTv) {
+                        IconButton(
+                            onClick = { vm.removeHistoryEntry(entry) },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp)
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xAA000000)),
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Remove from history", tint = TvColors.Text, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
             }
         }
     }
@@ -1451,12 +1497,32 @@ private fun TvSettingsScreen(vm: TvViewModel, appVersion: String, onInstallApk: 
 
         if (!vm.isTvDevice) {
             item {
-                SettingSection("Playback") {
+                SettingSection("Playback & History") {
                     SettingSwitchRow(
                         title = "Prefer 1080p Max on Phone",
                         subtitle = "Avoids heavy 4K 10-bit HEVC drops on mobile decoders (4K remains selectable in Source).",
                         checked = settings.prefer1080pOnPhone,
                         onToggle = { vm.togglePrefer1080pOnPhone() },
+                    )
+                    HorizontalDivider(color = TvColors.Hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                    SettingActionRow(
+                        title = "Clear Watch History",
+                        subtitle = "${vm.storeState.history.size} title(s) stored locally.",
+                        badge = "Clear",
+                        enabled = vm.storeState.history.isNotEmpty(),
+                        onClick = { vm.clearHistory() },
+                    )
+                }
+            }
+        } else {
+            item {
+                SettingSection("History") {
+                    SettingActionRow(
+                        title = "Clear Watch History",
+                        subtitle = "${vm.storeState.history.size} title(s) stored locally.",
+                        badge = "Clear",
+                        enabled = vm.storeState.history.isNotEmpty(),
+                        onClick = { vm.clearHistory() },
                     )
                 }
             }

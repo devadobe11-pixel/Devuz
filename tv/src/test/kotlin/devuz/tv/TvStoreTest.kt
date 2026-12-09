@@ -31,6 +31,22 @@ class TvStoreTest {
                     durationMs = 100_000L,
                 )
             )
+            // Same show, different episode replaces the old episode banner cleanly.
+            first.recordProgress(
+                TvWatchEntry(
+                    provider = "TestSite",
+                    loadUrl = "https://example.com/show",
+                    showName = "Show",
+                    itemTitle = "S1 E2",
+                    itemData = "https://example.com/ep2",
+                    season = 1,
+                    episode = 2,
+                    positionMs = 25_000L,
+                    durationMs = 100_000L,
+                )
+            )
+            assertEquals(1, first.state.history.size)
+            assertEquals("S1 E2", first.state.history.first().itemTitle)
             assertTrue(first.toggleBookmark(TvBookmark("TestSite", "https://example.com/show", "Show")))
             assertTrue(first.isBookmarked("TestSite", "https://example.com/show"))
 
@@ -49,7 +65,9 @@ class TvStoreTest {
             assertFalse(reloaded.state.settings.prefer1080pOnPhone)
             assertEquals(listOf("Dhindora"), reloaded.state.settings.recentSearches)
             assertEquals(1, reloaded.state.history.size)
-            assertEquals(0.5f, reloaded.state.history.first().progress)
+            assertEquals(0.25f, reloaded.state.history.first().progress)
+            reloaded.clearHistory()
+            assertTrue(reloaded.state.history.isEmpty())
             assertFalse(reloaded.toggleBookmark(TvBookmark("TestSite", "https://example.com/show", "Show")))
             assertFalse(reloaded.isBookmarked("TestSite", "https://example.com/show"))
         } finally {

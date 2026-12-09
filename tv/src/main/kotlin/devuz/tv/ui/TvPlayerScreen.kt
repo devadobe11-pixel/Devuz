@@ -184,6 +184,7 @@ fun TvPlayerScreen(
     var positionMs by remember(session) { mutableLongStateOf(session.resumeMs) }
     var durationMs by remember(session) { mutableLongStateOf(0L) }
     var pendingSeekMs by remember(session) { mutableLongStateOf(-1L) }
+    var preSeekPosMs by remember(session) { mutableLongStateOf(-1L) }
     var pendingSeekAtMs by remember(session) { mutableLongStateOf(0L) }
     var interactionTick by remember { mutableIntStateOf(0) }
     var scrubbing by remember { mutableStateOf(false) }
@@ -240,13 +241,14 @@ fun TvPlayerScreen(
             .setHandleAudioBecomingNoisy(true)
             .build()
             .apply {
-                setSeekParameters(SeekParameters.EXACT)
+                setSeekParameters(SeekParameters.CLOSEST_SYNC)
                 playWhenReady = true
             }
     }
 
     fun seekToTargetMs(targetMs: Long) {
         val clean = targetMs.coerceAtLeast(0L)
+        preSeekPosMs = exoPlayer.currentPosition.coerceAtLeast(0L)
         pendingSeekMs = clean
         pendingSeekAtMs = System.currentTimeMillis()
         positionMs = clean
@@ -293,7 +295,8 @@ fun TvPlayerScreen(
                 isBuffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_READY) playerNotice = null
                 val activeSession = latestSession
-                if (state == Player.STATE_ENDED && !party.isParticipant && activeSession.allItems.nextAfter(activeSession.playable) != null) {
+                val playlist = vm.currentPlaylist.ifEmpty { activeSession.allItems }
+                if (state == Player.STATE_ENDED && !party.isParticipant && playlist.nextAfter(activeSession.playable) != null) {
                     latestOnNextEpisode()
                 }
             }
@@ -329,6 +332,7 @@ fun TvPlayerScreen(
             }
             if (seekToSec != null) {
                 val targetMs = (seekToSec * 1000.0).toLong().coerceAtLeast(0L)
+                preSeekPosMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                 pendingSeekMs = targetMs
                 pendingSeekAtMs = System.currentTimeMillis()
                 positionMs = targetMs
@@ -391,9 +395,14 @@ fun TvPlayerScreen(
 
         val seekTarget = latestPositionMs.coerceAtLeast(0L)
         if (seekTarget > 0L) {
+            preSeekPosMs = 0L
             pendingSeekMs = seekTarget
             pendingSeekAtMs = System.currentTimeMillis()
+        } else {
+            pendingSeekMs = -1L
+            preSeekPosMs = -1L
         }
+        exoPlayer.stop()
         exoPlayer.setMediaSource(mediaSourceFactory.createMediaSource(mediaItem))
         exoPlayer.prepare()
         if (seekTarget > 0L) exoPlayer.seekTo(seekTarget)
@@ -403,19 +412,26 @@ fun TvPlayerScreen(
             .build()
     }
 
-    LaunchedEffect(exoPlayer, showOverlay) {
+    LaunchedEffect(exoPlayer, session, showOverlay) {
         var tick = 0
+        var activeWatchMs = 0L
         val stepMs = if (showOverlay) 250L else 1000L
         while (true) {
             if (!scrubbing) {
                 val actualPos = exoPlayer.currentPosition.coerceAtLeast(0L)
                 val actualDur = exoPlayer.duration.coerceAtLeast(0L)
                 if (actualDur > 0L) durationMs = actualDur
+                if (exoPlayer.isPlaying && exoPlayer.playbackState == Player.STATE_READY) {
+                    activeWatchMs += stepMs
+                }
                 if (pendingSeekMs >= 0L) {
-                    val settled = abs(actualPos - pendingSeekMs) <= 2_500L ||
-                        (System.currentTimeMillis() - pendingSeekAtMs > 2_800L && exoPlayer.playbackState == Player.STATE_READY)
+                    val elapsed = System.currentTimeMillis() - pendingSeekAtMs
+                    val settled = abs(actualPos - pendingSeekMs) <= 4_000L ||
+                        (exoPlayer.playbackState == Player.STATE_READY && preSeekPosMs >= 0L && abs(actualPos - preSeekPosMs) > 2_000L && elapsed > 400L) ||
+                        (elapsed > 6_000L && exoPlayer.playbackState == Player.STATE_READY)
                     if (settled) {
                         pendingSeekMs = -1L
+                        preSeekPosMs = -1L
                         positionMs = actualPos
                     } else {
                         positionMs = pendingSeekMs
@@ -423,7 +439,7 @@ fun TvPlayerScreen(
                 } else {
                     positionMs = actualPos
                 }
-                if (!prefetchedThisSession && durationMs > 0L && positionMs >= (durationMs * 0.75).toLong()) {
+                if (!prefetchedThisSession && activeWatchMs >= 15_000L) {
                     prefetchedThisSession = true
                     vm.prefetchNextEpisode(latestSession)
                 }
@@ -508,7 +524,8 @@ fun TvPlayerScreen(
                     }
                     .pointerInput(party.isParticipant, touchSlopPx) {
                         awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
+                            // Never hijack touches already claimed by YoutubeSeekBar or overlay buttons.
+                            val down = awaitFirstDown(requireUnconsumed = true)
                             var axis = 0 // 0=none, 1=horizontal, 2=vertical
                             var accX = 0f
                             var accY = 0f
@@ -516,7 +533,7 @@ fun TvPlayerScreen(
                             val startPosMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                             val totalDur = exoPlayer.duration.takeIf { it > 0L } ?: latestDurationMs
                             val initialLeft = startX < size.width / 2f
-                            var pendingSeekMs = startPosMs
+                            var pendingSwipeMs = startPosMs
 
                             if (initialLeft) {
                                 val lp = activity?.window?.attributes
@@ -530,7 +547,7 @@ fun TvPlayerScreen(
                             while (true) {
                                 val ev = awaitPointerEvent()
                                 val change = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
+                                if (!change.pressed || change.isConsumed) break
                                 val dx = change.position.x - change.previousPosition.x
                                 val dy = change.position.y - change.previousPosition.y
                                 accX += dx
@@ -544,9 +561,9 @@ fun TvPlayerScreen(
                                 if (axis == 1 && !party.isParticipant && totalDur > 0L) {
                                     change.consume()
                                     val deltaSec = ((accX / size.width.coerceAtLeast(1)) * 90f).roundToInt()
-                                    pendingSeekMs = (startPosMs + deltaSec * 1000L).coerceIn(0L, totalDur)
+                                    pendingSwipeMs = (startPosMs + deltaSec * 1000L).coerceIn(0L, totalDur)
                                     val sign = if (deltaSec >= 0) "+" else "-"
-                                    gestureBadge = "${formatTime(pendingSeekMs)} ($sign${formatTime(abs(deltaSec) * 1000L)})"
+                                    gestureBadge = "${formatTime(pendingSwipeMs)} ($sign${formatTime(abs(deltaSec) * 1000L)})"
                                 } else if (axis == 2) {
                                     change.consume()
                                     val delta = -dy / size.height.coerceAtLeast(1)
@@ -566,7 +583,7 @@ fun TvPlayerScreen(
                                 }
                             }
                             if (axis == 1 && !party.isParticipant && totalDur > 0L) {
-                                seekToTargetMs(pendingSeekMs)
+                                seekToTargetMs(pendingSwipeMs)
                             }
                         }
                     }
@@ -920,7 +937,8 @@ fun TvPlayerScreen(
                                     onClick = { activeMenu = if (activeMenu == "audio") null else "audio" },
                                 )
                             }
-                            if (!party.isParticipant && session.allItems.nextAfter(session.playable) != null) {
+                            val playlist = vm.currentPlaylist.ifEmpty { session.allItems }
+                            if (!party.isParticipant && playlist.nextAfter(session.playable) != null) {
                                 val loadingNext = vm.loadingPlayData != null
                                 TvFocusButton(
                                     onClick = onNextEpisode,

@@ -45,6 +45,9 @@ data class TvWatchEntry(
     val key: String get() = "$provider|$itemData"
 
     @get:JsonIgnore
+    val showKey: String get() = "$provider|${loadUrl.ifBlank { itemData }}"
+
+    @get:JsonIgnore
     val progress: Float? get() = durationMs.takeIf { it > 0L }?.let { (positionMs.toFloat() / it).coerceIn(0f, 1f) }
 }
 
@@ -74,13 +77,17 @@ class TvStore(private val rootDir: File) {
         private set
 
     private fun readInitial(): TvStateFile {
-        val loaded = runCatching {
+        val raw = runCatching {
             if (file.isFile) mapper.readValue<TvStateFile>(file) else TvStateFile()
         }.getOrDefault(TvStateFile())
-        if (loaded.settings.installId.isNotBlank()) return loaded
-        val withId = loaded.copy(settings = loaded.settings.copy(installId = UUID.randomUUID().toString()))
-        writeAtomically(withId)
-        return withId
+        val dedupedHistory = raw.history.distinctBy { it.showKey }
+        val loaded = if (dedupedHistory.size != raw.history.size) raw.copy(history = dedupedHistory) else raw
+        val needsId = loaded.settings.installId.isBlank()
+        val initial = if (needsId) {
+            loaded.copy(settings = loaded.settings.copy(installId = UUID.randomUUID().toString()))
+        } else loaded
+        if (needsId || loaded !== raw) writeAtomically(initial)
+        return initial
     }
 
     @Synchronized
@@ -93,9 +100,19 @@ class TvStore(private val rootDir: File) {
 
     fun recordProgress(entry: TvWatchEntry) {
         update { cur ->
-            val filtered = cur.history.filterNot { it.key == entry.key }
+            val filtered = cur.history.filterNot { it.showKey == entry.showKey || it.key == entry.key }
             cur.copy(history = (listOf(entry) + filtered).take(MAX_HISTORY))
         }
+    }
+
+    fun removeHistoryEntry(keyOrShowKey: String) {
+        update { cur ->
+            cur.copy(history = cur.history.filterNot { it.showKey == keyOrShowKey || it.key == keyOrShowKey })
+        }
+    }
+
+    fun clearHistory() {
+        update { it.copy(history = emptyList()) }
     }
 
     fun toggleBookmark(bookmark: TvBookmark): Boolean {

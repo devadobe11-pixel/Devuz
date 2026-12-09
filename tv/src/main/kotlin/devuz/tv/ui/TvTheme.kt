@@ -2,24 +2,33 @@ package devuz.tv.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme as M3MaterialTheme
 import androidx.compose.material3.Surface as M3Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.darkColorScheme as m3DarkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -40,10 +49,11 @@ val LocalIsTv = compositionLocalOf { false }
 
 object TvColors {
     val Background = Color(0xFF0B0B0E)
-    val Surface = Color(0xFF151519)
-    val SurfaceHigh = Color(0xFF1F1F25)
+    val Surface = Color(0xFF141419)
+    val SurfaceHigh = Color(0xFF1E1E25)
     val SurfaceHover = Color(0xFF282830)
-    val Outline = Color(0xFF32323B)
+    val Outline = Color(0xFF2D2D36)
+    val Hairline = Color(0x14FFFFFF)
     val Text = Color(0xFFF3F2F5)
     val TextSecondary = Color(0xFFC4C4CC)
     val TextMuted = Color(0xFF8C8D97)
@@ -133,7 +143,6 @@ fun TvFocusButton(
             shape = RoundedCornerShape(10.dp),
             color = container,
             contentColor = textColor,
-            border = BorderStroke(1.dp, if (selected) TvColors.Accent else TvColors.Outline),
         ) {
             CompositionLocalProvider(TvLocalContentColor provides textColor) {
                 Box(modifier = Modifier.padding(contentPadding), contentAlignment = Alignment.Center, content = content)
@@ -143,15 +152,219 @@ fun TvFocusButton(
 }
 
 @Composable
+fun FilterChipPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (LocalIsTv.current) {
+        TvFocusButton(
+            onClick = onClick,
+            selected = selected,
+            modifier = modifier,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+        ) {
+            Text(label, fontSize = 13.sp, maxLines = 1)
+        }
+    } else {
+        M3Surface(
+            onClick = onClick,
+            modifier = modifier,
+            shape = RoundedCornerShape(20.dp),
+            color = if (selected) TvColors.Accent else TvColors.Surface,
+            contentColor = if (selected) TvColors.OnAccent else TvColors.TextSecondary,
+            border = if (selected) null else BorderStroke(1.dp, TvColors.Hairline),
+        ) {
+            Text(
+                text = label,
+                color = if (selected) TvColors.OnAccent else TvColors.TextSecondary,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun SlimTabBar(
+    tabs: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            tabs.forEachIndexed { idx, label ->
+                val active = idx == selectedIndex
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onSelect(idx) }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) TvColors.Text else TvColors.TextMuted,
+                        fontSize = 15.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .width(32.dp)
+                            .height(2.5.dp)
+                            .background(if (active) TvColors.Accent else Color.Transparent, RoundedCornerShape(2.dp)),
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = TvColors.Hairline)
+    }
+}
+
+@Composable
+fun SettingSection(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title.uppercase(),
+            color = TvColors.TextMuted,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.8.sp,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(TvColors.Surface),
+            content = content,
+        )
+    }
+}
+
+@Composable
+fun SettingSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onToggle: () -> Unit,
+) {
+    val rowContent: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, color = TvColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(subtitle, color = TvColors.TextMuted, fontSize = 12.sp)
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = { onToggle() },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = TvColors.OnAccent,
+                    checkedTrackColor = TvColors.Accent,
+                    uncheckedThumbColor = TvColors.TextMuted,
+                    uncheckedTrackColor = TvColors.SurfaceHigh,
+                    uncheckedBorderColor = TvColors.Outline,
+                ),
+            )
+        }
+    }
+    if (LocalIsTv.current) {
+        Surface(
+            onClick = onToggle,
+            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = Color.Transparent,
+                focusedContainerColor = TvColors.SurfaceHigh,
+            ),
+        ) { rowContent() }
+    } else {
+        Box(modifier = Modifier.fillMaxWidth().clickable { onToggle() }) { rowContent() }
+    }
+}
+
+@Composable
+fun SettingActionRow(
+    title: String,
+    subtitle: String,
+    badge: String? = null,
+    accent: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val rowContent: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    title,
+                    color = if (!enabled) TvColors.TextMuted else if (accent) TvColors.AccentHover else TvColors.Text,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(subtitle, color = TvColors.TextMuted, fontSize = 12.sp)
+            }
+            badge?.let {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (accent) TvColors.Accent else TvColors.SurfaceHigh)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(it, color = if (accent) TvColors.OnAccent else TvColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+    if (LocalIsTv.current) {
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = Color.Transparent,
+                focusedContainerColor = TvColors.SurfaceHigh,
+            ),
+        ) { rowContent() }
+    } else {
+        Box(modifier = Modifier.fillMaxWidth().clickable(enabled = enabled) { onClick() }) { rowContent() }
+    }
+}
+
+@Composable
 fun TvPosterCard(
     title: String,
     posterUrl: String?,
     subtitle: String? = null,
     progress: Float? = null,
-    width: Dp = 152.dp,
+    width: Dp? = null,
     onClick: () -> Unit,
 ) {
-    Column(modifier = Modifier.width(width)) {
+    val isTv = LocalIsTv.current
+    val resolvedModifier = if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()
+    Column(modifier = resolvedModifier) {
         val cardContent: @Composable () -> Unit = {
             Box(modifier = Modifier.fillMaxSize().background(TvColors.Surface)) {
                 if (!posterUrl.isNullOrBlank()) {
@@ -163,7 +376,7 @@ fun TvPosterCard(
                     )
                 } else {
                     Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
-                        Text(title, color = TvColors.TextMuted, fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                        Text(title, color = TvColors.TextMuted, fontSize = 12.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (progress != null && progress > 0f) {
@@ -171,20 +384,20 @@ fun TvPosterCard(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
-                            .background(Color(0xAA000000))
-                            .padding(vertical = 2.dp),
+                            .height(3.dp)
+                            .background(Color(0xAA000000)),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(progress.coerceIn(0.03f, 1f))
-                                .background(TvColors.Accent)
-                                .padding(vertical = 2.dp),
+                                .height(3.dp)
+                                .background(TvColors.Accent),
                         )
                     }
                 }
             }
         }
-        if (LocalIsTv.current) {
+        if (isTv) {
             Surface(
                 onClick = onClick,
                 modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
@@ -203,9 +416,8 @@ fun TvPosterCard(
             M3Surface(
                 onClick = onClick,
                 modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = TvColors.Surface,
-                border = BorderStroke(1.dp, TvColors.Outline),
             ) { cardContent() }
         }
         Text(

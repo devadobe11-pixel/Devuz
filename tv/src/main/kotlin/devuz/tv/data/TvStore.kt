@@ -20,6 +20,8 @@ data class TvSettings(
     val checkAppUpdates: Boolean = true,
     val dnsOverHttps: Boolean = true,
     val fragmentTls: Boolean = true,
+    val prefer1080pOnPhone: Boolean = true,
+    val recentSearches: List<String> = emptyList(),
     val watchPartyNickname: String = "",
     val watchPartyServerUrl: String = DEFAULT_WATCH_PARTY_SERVER,
 )

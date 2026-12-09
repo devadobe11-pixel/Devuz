@@ -252,7 +252,14 @@ class TvViewModel(
     fun runSearch(query: String) {
         val q = query.trim()
         searchQuery = q
-        if (q.isEmpty()) return
+        if (q.isEmpty()) {
+            searchGroups.clear()
+            return
+        }
+        updateStore { cur ->
+            val updated = (listOf(q) + cur.settings.recentSearches.filterNot { it.equals(q, ignoreCase = true) }).take(6)
+            cur.copy(settings = cur.settings.copy(recentSearches = updated))
+        }
         searchJob?.cancel()
         searching = true
         searchGroups.clear()
@@ -270,6 +277,19 @@ class TvViewModel(
                 }
             }
             searching = false
+        }
+    }
+
+    fun clearSearch() {
+        searchJob?.cancel()
+        searching = false
+        searchQuery = ""
+        searchGroups.clear()
+    }
+
+    fun removeRecentSearch(query: String) {
+        updateStore { cur ->
+            cur.copy(settings = cur.settings.copy(recentSearches = cur.settings.recentSearches.filterNot { it == query }))
         }
     }
 
@@ -596,6 +616,10 @@ class TvViewModel(
         updateStore { cur -> cur.copy(settings = cur.settings.copy(fragmentTls = next)) }
     }
 
+    fun togglePrefer1080pOnPhone() {
+        updateStore { cur -> cur.copy(settings = cur.settings.copy(prefer1080pOnPhone = !cur.settings.prefer1080pOnPhone)) }
+    }
+
     fun updateWatchPartyNickname(name: String) {
         updateStore { cur -> cur.copy(settings = cur.settings.copy(watchPartyNickname = name.take(28))) }
     }
@@ -648,7 +672,7 @@ class TvViewModel(
             val m = Regex("""(?:\d{3,4}x(\d{3,4}))|(?:\b(\d{3,4})p\b)""").find(link.name)
             (m?.groupValues?.get(1)?.ifEmpty { m.groupValues[2] })?.toIntOrNull() ?: 0
         }
-        // Phones frequently drop 4K 10-bit HEVC frames or stall; prefer <= 1080p first while keeping 4K selectable
-        return if (!isTvDevice && raw > 1080) 900 else raw
+        // Phones frequently drop 4K 10-bit HEVC frames or stall; prefer <= 1080p first when enabled while keeping 4K selectable
+        return if (!isTvDevice && storeState.settings.prefer1080pOnPhone && raw > 1080) 900 else raw
     }
 }

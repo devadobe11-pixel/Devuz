@@ -79,6 +79,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
@@ -91,6 +92,7 @@ import com.lagradost.cloudstream3.TvSeriesLoadResponse
 import devuz.tv.TvNavTab
 import devuz.tv.TvScreen
 import devuz.tv.TvViewModel
+import devuz.tv.data.TvWatchEntry
 import devuz.tv.runtime.LoadedTvPlugin
 import seyir.shared.RepositoryPlugin
 import seyir.shared.WatchPartyRole
@@ -391,7 +393,7 @@ private fun TvNavRail(
 @Composable
 private fun TvHomeScreen(vm: TvViewModel) {
     val isTv = LocalIsTv.current
-    val history = vm.storeState.history.filterNot { it.finished }
+    val history = vm.storeState.history.filterNot { it.finished }.distinctBy { it.showKey }
     val cardWidth = if (isTv) 152.dp else 124.dp
 
     if (vm.enabledApis.isEmpty()) {
@@ -409,10 +411,11 @@ private fun TvHomeScreen(vm: TvViewModel) {
         return
     }
 
-    val spotlight = history.firstOrNull()?.let { entry ->
-        SpotlightItem(entry.provider, entry.loadUrl, entry.showName, entry.posterUrl, "Resume · ${entry.itemTitle}")
+    val resumeEntry = history.firstOrNull()
+    val spotlight = resumeEntry?.let { entry ->
+        SpotlightItem(entry.provider, entry.loadUrl, entry.showName, entry.posterUrl, "Resume · ${entry.itemTitle}", entry)
     } ?: vm.homeRows.firstOrNull()?.list?.firstOrNull()?.let { item ->
-        SpotlightItem(vm.selectedHomeProvider, item.url, item.name, item.posterUrl, item.type?.name ?: vm.selectedHomeProvider)
+        SpotlightItem(vm.selectedHomeProvider, item.url, item.name, item.posterUrl, item.type?.name ?: vm.selectedHomeProvider, null)
     }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(22.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -431,6 +434,10 @@ private fun TvHomeScreen(vm: TvViewModel) {
         }
 
         spotlight?.let { hero ->
+            val onHeroAction = {
+                if (hero.resumeEntry != null) vm.resumeFromHistory(hero.resumeEntry)
+                else vm.openDetail(hero.provider, hero.url, hero.title, hero.posterUrl)
+            }
             item {
                 Box(
                     modifier = Modifier
@@ -438,7 +445,7 @@ private fun TvHomeScreen(vm: TvViewModel) {
                         .height(if (isTv) 230.dp else 210.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(TvColors.Surface)
-                        .clickable { vm.openDetail(hero.provider, hero.url, hero.title, hero.posterUrl) },
+                        .clickable { onHeroAction() },
                 ) {
                     if (!hero.posterUrl.isNullOrBlank()) {
                         AsyncImage(
@@ -457,6 +464,19 @@ private fun TvHomeScreen(vm: TvViewModel) {
                                 )
                             ),
                     )
+                    if (!isTv && hero.resumeEntry != null) {
+                        IconButton(
+                            onClick = { vm.removeHistoryEntry(hero.resumeEntry) },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp)
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xAA000000)),
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Remove from history", tint = TvColors.Text, modifier = Modifier.size(16.dp))
+                        }
+                    }
                     Column(
                         modifier = Modifier.align(Alignment.BottomStart).padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -465,13 +485,14 @@ private fun TvHomeScreen(vm: TvViewModel) {
                         Text(hero.title, color = TvColors.Text, fontSize = if (isTv) 24.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
                             TvFocusButton(
-                                onClick = { vm.openDetail(hero.provider, hero.url, hero.title, hero.posterUrl) },
+                                onClick = onHeroAction,
                                 accent = true,
+                                enabled = vm.loadingPlayData == null,
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Text("Open", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(if (hero.resumeEntry != null) "Resume" else "Open", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -480,20 +501,30 @@ private fun TvHomeScreen(vm: TvViewModel) {
             }
         }
 
+        if (vm.loadingPlayLabel != null) {
+            item { PlayLoadingBanner(vm) }
+        }
+
         if (history.isNotEmpty()) {
             item {
-                Text("Continue watching", color = TvColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Continue watching", color = TvColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    TvFocusButton(
+                        onClick = { vm.clearHistory() },
+                        danger = true,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                    ) {
+                        Text("Clear", fontSize = 11.sp)
+                    }
+                }
                 Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(history.take(15)) { entry ->
-                        TvPosterCard(
-                            title = entry.showName,
-                            posterUrl = entry.posterUrl,
-                            subtitle = entry.itemTitle,
-                            progress = entry.progress,
-                            width = cardWidth,
-                            onClick = { vm.openDetail(entry.provider, entry.loadUrl, entry.showName, entry.posterUrl) },
-                        )
+                    items(history.take(15), key = { it.showKey }) { entry ->
+                        ContinueWatchCard(vm = vm, entry = entry, isTv = isTv, width = cardWidth)
                     }
                 }
             }
@@ -539,7 +570,61 @@ private data class SpotlightItem(
     val title: String,
     val posterUrl: String?,
     val badge: String,
+    val resumeEntry: TvWatchEntry? = null,
 )
+
+@Composable
+private fun ContinueWatchCard(
+    vm: TvViewModel,
+    entry: TvWatchEntry,
+    isTv: Boolean,
+    width: Dp? = null,
+) {
+    Box(modifier = if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()) {
+        TvPosterCard(
+            title = entry.showName,
+            posterUrl = entry.posterUrl,
+            subtitle = entry.itemTitle,
+            progress = entry.progress,
+            width = width,
+            onClick = { vm.resumeFromHistory(entry) },
+        )
+        if (!isTv) {
+            IconButton(
+                onClick = { vm.removeHistoryEntry(entry) },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xAA000000)),
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = "Remove from history", tint = TvColors.Text, modifier = Modifier.size(14.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayLoadingBanner(vm: TvViewModel) {
+    vm.loadingPlayLabel?.let { loadingText ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(TvColors.Surface)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.5.dp, color = TvColors.Accent)
+            Text(loadingText, color = TvColors.Text, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TvFocusButton(onClick = { vm.cancelPlayLoading() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                Text("Cancel", fontSize = 12.sp)
+            }
+        }
+    }
+}
 
 @Composable
 private fun TvSearchScreen(vm: TvViewModel, onLaunchVoice: () -> Unit) {
@@ -961,23 +1046,7 @@ private fun TvContinueScreen(vm: TvViewModel) {
                 }
             }
         }
-        vm.loadingPlayLabel?.let { loadingText ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(TvColors.Surface)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.5.dp, color = TvColors.Accent)
-                Text(loadingText, color = TvColors.Text, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TvFocusButton(onClick = { vm.cancelPlayLoading() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
-                    Text("Cancel", fontSize = 12.sp)
-                }
-            }
-        }
+        PlayLoadingBanner(vm)
         if (entries.isEmpty()) {
             Text("Nothing in progress yet.", color = TvColors.TextMuted, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
             return
@@ -989,28 +1058,7 @@ private fun TvContinueScreen(vm: TvViewModel) {
             contentPadding = PaddingValues(bottom = 16.dp),
         ) {
             items(entries, key = { it.showKey }) { entry ->
-                Box {
-                    TvPosterCard(
-                        title = entry.showName,
-                        posterUrl = entry.posterUrl,
-                        subtitle = entry.itemTitle,
-                        progress = entry.progress,
-                        onClick = { vm.resumeFromHistory(entry) },
-                    )
-                    if (!isTv) {
-                        IconButton(
-                            onClick = { vm.removeHistoryEntry(entry) },
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(4.dp)
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xAA000000)),
-                        ) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Remove from history", tint = TvColors.Text, modifier = Modifier.size(14.dp))
-                        }
-                    }
-                }
+                ContinueWatchCard(vm = vm, entry = entry, isTv = isTv)
             }
         }
     }
@@ -1192,23 +1240,7 @@ private fun TvDetailScreen(vm: TvViewModel, detailScreen: TvScreen.Detail) {
                     TvFocusButton(onClick = { vm.backFromDetail() }) { Text("Back") }
                 }
 
-                vm.loadingPlayLabel?.let { loadingText ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(TvColors.Surface)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.5.dp, color = TvColors.Accent)
-                        Text(loadingText, color = TvColors.Text, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        TvFocusButton(onClick = { vm.cancelPlayLoading() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
-                            Text("Cancel", fontSize = 12.sp)
-                        }
-                    }
-                }
+                PlayLoadingBanner(vm)
                 if (vm.loadingPlayLabel == null) {
                     StatusBanner(vm.statusMessage)
                 }

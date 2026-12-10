@@ -66,6 +66,8 @@ class UpdateService internal constructor(
     private var stagingJob: Job? = null
     @Volatile
     private var stagingVersion: String? = null
+    @Volatile
+    private var fallbackReleases: List<AppRelease> = emptyList()
 
     /** True when the user dismissed the currently available release banner for this session. */
     var dismissed: Boolean
@@ -156,6 +158,7 @@ class UpdateService internal constructor(
             val pendingRelease = newer.maxWithOrNull(newestOrder)
             val message = when {
                 readyRelease != null -> {
+                    fallbackReleases = newer.filter { AppUpdate.hasPlatformAsset(it) && it.version == readyRelease.version }
                     if (readyVersion != readyRelease.version) clearStaged()
                     available = readyRelease
                     if (manual) dismissedVersion = null
@@ -210,7 +213,7 @@ class UpdateService internal constructor(
         stagingVersion = release.version
         stagingJob = scope.launch(Dispatchers.IO) {
             try {
-                stageNow(release)
+                stageWithFallback(release)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -219,6 +222,29 @@ class UpdateService internal constructor(
                 if (stagingVersion == release.version) stagingVersion = null
             }
         }
+    }
+
+    private suspend fun stageWithFallback(primary: AppRelease): File {
+        val candidates = buildList {
+            add(primary)
+            fallbackReleases.filterTo(this) { it !== primary && it.version == primary.version }
+        }
+        var firstError: Exception? = null
+        for (candidate in candidates) {
+            try {
+                val file = stageNow(candidate)
+                available = candidate
+                return file
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (firstError == null) firstError = e
+                if (candidate != candidates.last()) {
+                    SeyirLog.w(TAG, "Birincil güncelleme kaynağı başarısız, yedek deneniyor: ${e.message}")
+                }
+            }
+        }
+        throw firstError ?: IllegalStateException("No update source")
     }
 
     /** Downloads (or reuses cached) Windows installer for [release] and verifies its SHA-256 (+ signature if present). */
@@ -287,7 +313,7 @@ class UpdateService internal constructor(
         installing = true
         scope.launch(Dispatchers.IO) {
             runCatching {
-                val target = readyFile?.takeIf { readyVersion == release.version && it.isFile } ?: stageNow(release)
+                val target = readyFile?.takeIf { readyVersion == release.version && it.isFile } ?: stageWithFallback(release)
                 SeyirLog.i(TAG, "Kurulum doğrulandı, sessiz güncelleme başlatılıyor: $target")
                 installerLauncher(target)
                 onShutdown()

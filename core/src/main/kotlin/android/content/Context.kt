@@ -28,6 +28,7 @@ open class Context {
 
     open fun getSystemService(name: String): Any? = when (name) {
         "activity" -> android.app.ActivityManager()
+        "uimode" -> android.app.UiModeManager()
         else -> null
     }
 }

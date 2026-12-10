@@ -207,4 +207,59 @@ class UpdateServiceTest {
             server.stop(0)
         }
     }
+
+    @Test
+    fun `install falls back to secondary feed when primary checksum fails`() {
+        if (!AppDirs.isWindows) return
+        val payload = "fallback-installer-bytes".toByteArray()
+        val sha256 = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+        val cacheDir = Files.createTempDirectory("seyir-update-fallback").toFile()
+        val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+        val projectPath = URLEncoder.encode(UpdateService.REPOSITORY, StandardCharsets.UTF_8)
+        server.createContext("/") { exchange ->
+            val base = "http://localhost:${server.address.port}"
+            val (code, body) = when (exchange.requestURI.rawPath) {
+                "/projects/$projectPath/releases" -> 200 to """[{"tag_name":"1.0.9","name":"Devuz 1.0.9","_links":{"self":"$base/gl"},"assets":{"links":[{"name":"Devuz-1.0.9.exe","direct_asset_url":"$base/gl/dl.exe"},{"name":"SHA256SUMS-windows.txt","direct_asset_url":"$base/gl/html"}]}}]""".toByteArray()
+                "/repos/${UpdateService.GITHUB_REPOSITORY}/releases" -> 200 to """[{"tag_name":"1.0.9","name":"Devuz 1.0.9","html_url":"$base/gh","assets":[{"name":"Devuz-1.0.9.exe","browser_download_url":"$base/gh/dl.exe"},{"name":"SHA256SUMS-windows.txt","browser_download_url":"$base/gh/sums.txt"}]}]""".toByteArray()
+                "/gl/html" -> 200 to "<html><body>Redirecting...</body></html>".toByteArray()
+                "/gh/sums.txt" -> 200 to "$sha256  Devuz-1.0.9.exe\n".toByteArray()
+                "/gh/dl.exe" -> 200 to payload
+                else -> 404 to ByteArray(0)
+            }
+            exchange.sendResponseHeaders(code, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val base = "http://localhost:${server.address.port}"
+            var launched: File? = null
+            val service = UpdateService(
+                scope = scope,
+                autoCheckEnabled = { true },
+                onShutdown = {},
+                currentVersion = "1.0.8",
+            ).apply {
+                apiBaseUrl = base
+                githubApiBaseUrl = base
+                httpClientFactory = { OkHttpClient() }
+                autoStage = false
+                updateCacheDir = cacheDir
+                installerLauncher = { launched = it }
+                exitApp = {}
+            }
+            runBlocking { service.checkNow(manual = false) }
+            var err: String? = null
+            service.install { err = it }
+            val deadline = System.currentTimeMillis() + 5_000L
+            while (launched == null && err == null && System.currentTimeMillis() < deadline) {
+                Thread.sleep(20)
+            }
+            assertNull(err)
+            assertEquals("Devuz-1.0.9.exe", launched?.name)
+            assertEquals("1.0.9", service.readyVersion)
+        } finally {
+            server.stop(0)
+            cacheDir.deleteRecursively()
+        }
+    }
 }

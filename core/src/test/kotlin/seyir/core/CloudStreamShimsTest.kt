@@ -220,6 +220,22 @@ class CloudStreamShimsTest {
             jr.endObject()
         }
         assertTrue(androidx.appcompat.app.AppCompatActivity() is android.app.Activity)
+        assertTrue(android.os.SystemClock.elapsedRealtime() >= 1_000L)
+        assertTrue(android.os.SystemClock.uptimeMillis() >= 1_000L)
+        assertEquals(
+            android.app.UiModeManager.UI_MODE_TYPE_NORMAL,
+            (Context().getSystemService("uimode") as android.app.UiModeManager).getCurrentModeType(),
+        )
+        var clicked = 0
+        val click = android.content.DialogInterface.OnClickListener { _, which -> clicked += which }
+        val multi = android.content.DialogInterface.OnMultiChoiceClickListener { _, which, _ -> clicked += which }
+        val dlg = object : android.content.DialogInterface {
+            override fun cancel() {}
+            override fun dismiss() {}
+        }
+        click.onClick(dlg, 1)
+        multi.onClick(dlg, 2, true)
+        assertEquals(3, clicked)
         assertTrue(Cs3Converter.isReplacedAndroidBundle("com/phisher98/cf/CfSilentSolver.class"))
         assertFalse(Cs3Converter.isReplacedAndroidBundle("com/phisher98/cf/CfWebViewDialog.class"))
         assertFalse(Cs3Converter.isReplacedAndroidBundle("com/phisher98/cf/CfTools.class"))

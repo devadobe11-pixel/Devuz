@@ -788,9 +788,9 @@ class TvViewModel(
         return if (!isTvDevice && storeState.settings.prefer1080pOnPhone && raw > 1080) 900 else raw
     }
 
-    private companion object {
-        const val LINK_GRACE_MS = 1_500L
-        const val LINK_MAX_MS = 15_000L
+    internal companion object {
+        const val LINK_GRACE_MS = 2_500L
+        const val LINK_MAX_MS = 45_000L
     }
 }
 

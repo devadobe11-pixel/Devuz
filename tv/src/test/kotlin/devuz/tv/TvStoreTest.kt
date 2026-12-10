@@ -83,6 +83,9 @@ class TvStoreTest {
         assertTrue(shouldStopCollectingLinks(hasAnyLink = true, firstLinkAtMs = 1_000L, startedAtMs = 0L, nowMs = 5_000L, graceMs = 4_000L, maxMs = 25_000L))
         assertFalse(shouldStopCollectingLinks(hasAnyLink = false, firstLinkAtMs = 0L, startedAtMs = 0L, nowMs = 24_000L, graceMs = 4_000L, maxMs = 25_000L))
         assertTrue(shouldStopCollectingLinks(hasAnyLink = false, firstLinkAtMs = 0L, startedAtMs = 0L, nowMs = 25_000L, graceMs = 4_000L, maxMs = 25_000L))
+        assertEquals(45_000L, TvViewModel.LINK_MAX_MS)
+        assertFalse(shouldStopCollectingLinks(hasAnyLink = false, firstLinkAtMs = 0L, startedAtMs = 0L, nowMs = 25_000L, graceMs = TvViewModel.LINK_GRACE_MS, maxMs = TvViewModel.LINK_MAX_MS))
+        assertTrue(shouldStopCollectingLinks(hasAnyLink = true, firstLinkAtMs = 25_000L, startedAtMs = 0L, nowMs = 27_500L, graceMs = TvViewModel.LINK_GRACE_MS, maxMs = TvViewModel.LINK_MAX_MS))
     }
 
     @Test

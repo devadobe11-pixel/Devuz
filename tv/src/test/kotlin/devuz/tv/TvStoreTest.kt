@@ -1,11 +1,16 @@
 package devuz.tv
 
 import android.content.res.Configuration
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import devuz.tv.data.TvBookmark
 import devuz.tv.data.TvStore
 import devuz.tv.data.TvWatchEntry
 import devuz.tv.runtime.extractPluginAssets
 import devuz.tv.runtime.isTelevisionEnvironment
+import devuz.tv.ui.preferredPlayerSurfaceType
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipEntry
@@ -92,12 +97,15 @@ class TvStoreTest {
         assertTrue(shouldStopCollectingLinks(hasAnyLink = true, firstLinkAtMs = 25_000L, startedAtMs = 0L, nowMs = 27_500L, graceMs = TvViewModel.LINK_GRACE_MS, maxMs = TvViewModel.LINK_MAX_MS))
     }
 
+    @OptIn(UnstableApi::class)
     @Test
     fun `detects standard and AOSP Leanback televisions`() {
         assertTrue(isTelevisionEnvironment(Configuration.UI_MODE_TYPE_TELEVISION, hasLeanback = false, hasTouchscreen = false))
         assertTrue(isTelevisionEnvironment(Configuration.UI_MODE_TYPE_NORMAL, hasLeanback = true, hasTouchscreen = false))
         assertFalse(isTelevisionEnvironment(Configuration.UI_MODE_TYPE_NORMAL, hasLeanback = true, hasTouchscreen = true))
         assertFalse(isTelevisionEnvironment(Configuration.UI_MODE_TYPE_NORMAL, hasLeanback = false, hasTouchscreen = true))
+        assertEquals(SURFACE_TYPE_SURFACE_VIEW, preferredPlayerSurfaceType(isTv = true))
+        assertEquals(SURFACE_TYPE_TEXTURE_VIEW, preferredPlayerSurfaceType(isTv = false))
     }
 
     @Test

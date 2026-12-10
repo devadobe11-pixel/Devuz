@@ -127,6 +127,7 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
@@ -660,7 +661,7 @@ fun TvPlayerScreen(
     Box(modifier = baseModifier) {
         PlayerSurface(
             player = exoPlayer,
-            surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
+            surfaceType = preferredPlayerSurfaceType(isTv),
             modifier = Modifier
                 .align(Alignment.Center)
                 .resizeWithContentScale(ContentScale.Fit, presentationState.videoSizeDp),
@@ -1385,6 +1386,10 @@ private fun guessSubtitleMime(url: String): String = when {
     url.lowercase(Locale.ROOT).contains(".ass") || url.lowercase(Locale.ROOT).contains(".ssa") -> MimeTypes.TEXT_SSA
     else -> MimeTypes.APPLICATION_SUBRIP
 }
+
+@OptIn(UnstableApi::class)
+internal fun preferredPlayerSurfaceType(isTv: Boolean): Int =
+    if (isTv) SURFACE_TYPE_SURFACE_VIEW else SURFACE_TYPE_TEXTURE_VIEW
 
 private fun formatTime(ms: Long): String {
     if (ms <= 0L) return "0:00"

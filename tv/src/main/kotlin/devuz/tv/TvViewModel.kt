@@ -523,6 +523,9 @@ class TvViewModel(
             links.sortedByDescending { qualityScore(it) }.distinctBy { it.url }
         }
         val cleanSubs = synchronized(subs) { subs.distinctBy { it.url } }
+        if (ordered.isEmpty()) {
+            android.util.Log.w("TvViewModel", "collectPlayableLinks empty for ${api.name} (${playable.title}), failure=${failure?.message}")
+        }
         return CollectedEpisodeLinks(ordered, cleanSubs, failure)
     }
 

@@ -4,8 +4,12 @@ import android.content.res.Configuration
 import devuz.tv.data.TvBookmark
 import devuz.tv.data.TvStore
 import devuz.tv.data.TvWatchEntry
+import devuz.tv.runtime.extractPluginAssets
 import devuz.tv.runtime.isTelevisionEnvironment
+import java.io.File
 import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -94,5 +98,31 @@ class TvStoreTest {
         assertTrue(isTelevisionEnvironment(Configuration.UI_MODE_TYPE_NORMAL, hasLeanback = true, hasTouchscreen = false))
         assertFalse(isTelevisionEnvironment(Configuration.UI_MODE_TYPE_NORMAL, hasLeanback = true, hasTouchscreen = true))
         assertFalse(isTelevisionEnvironment(Configuration.UI_MODE_TYPE_NORMAL, hasLeanback = false, hasTouchscreen = true))
+    }
+
+    @Test
+    fun `extracts plugin assets safely and rejects zip traversal`() {
+        val dir = Files.createTempDirectory("devuz-assets-test").toFile()
+        try {
+            val archive = File(dir, "plugin.cs3")
+            ZipOutputStream(archive.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("assets/scrapers/test.js"))
+                zip.write("console.log(1);".toByteArray())
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("assets/../escaped.txt"))
+                zip.write("bad".toByteArray())
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("assets/../../escaped-root.txt"))
+                zip.write("bad".toByteArray())
+                zip.closeEntry()
+            }
+            val dest = File(dir, "out")
+            assertEquals(1, extractPluginAssets(archive, dest))
+            assertTrue(File(dest, "assets/scrapers/test.js").isFile)
+            assertFalse(File(dest, "escaped.txt").exists())
+            assertFalse(File(dir, "escaped-root.txt").exists())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

@@ -1,6 +1,12 @@
 package devuz.tv.runtime
 
 import android.content.Context
+import android.content.res.AssetManager
+import android.content.res.Resources
+import android.content.res.loader.ResourcesLoader
+import android.content.res.loader.ResourcesProvider
+import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import com.fasterxml.jackson.module.kotlin.convertValue
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
@@ -104,7 +110,12 @@ class TvPluginRuntime(private val context: Context) {
         val instance = classLoader.loadClass(className).getDeclaredConstructor().newInstance() as BasePlugin
         val identity = file.absolutePath
         instance.filename = identity
-        if (instance is Plugin) instance.load(context) else instance.load()
+        if (instance is Plugin) {
+            instance.attachResources(loadPluginResources(file))
+            instance.load(context)
+        } else {
+            instance.load()
+        }
 
         val apis = APIHolder.apis.filter { it.sourcePlugin == identity }
         val plugin = LoadedTvPlugin(manifest, file, instance, apis)
@@ -243,8 +254,87 @@ class TvPluginRuntime(private val context: Context) {
     private fun hasClassesDex(file: File): Boolean =
         runCatching { ZipFile(file).use { it.getEntry("classes.dex") != null } }.getOrDefault(false)
 
+    @Suppress("DEPRECATION")
+    private fun loadPluginResources(file: File): Resources? {
+        val sampleAsset = runCatching {
+            ZipFile(file).use { zip ->
+                zip.entries().asSequence()
+                    .firstOrNull { !it.isDirectory && it.name.startsWith("assets/") }
+                    ?.name?.removePrefix("assets/")
+            }
+        }.getOrNull()
+        val hasResTable = sampleAsset != null || runCatching {
+            ZipFile(file).use { it.getEntry("resources.arsc") != null }
+        }.getOrDefault(false)
+        if (!hasResTable) return null
+
+        fun canOpenSample(res: Resources): Boolean =
+            sampleAsset == null || runCatching { res.assets.open(sampleAsset).close() }.isSuccess
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Try direct APK/zip load first, then extracted assets directory (works even without AndroidManifest.xml).
+            val fromApk = runCatching {
+                val loader = ResourcesLoader()
+                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                    loader.addProvider(ResourcesProvider.loadFromApk(pfd))
+                }
+                context.createConfigurationContext(context.resources.configuration).resources.apply { addLoaders(loader) }
+            }.getOrNull()
+            if (fromApk != null && canOpenSample(fromApk)) return fromApk
+
+            if (sampleAsset != null) {
+                val fromDir = runCatching {
+                    val assetRoot = File(context.cacheDir, "plugin-assets/${file.nameWithoutExtension}-${file.length()}-${file.lastModified()}")
+                    extractPluginAssets(file, assetRoot)
+                    val loader = ResourcesLoader().apply {
+                        addProvider(ResourcesProvider.loadFromDirectory(assetRoot.absolutePath, null))
+                    }
+                    context.createConfigurationContext(context.resources.configuration).resources.apply { addLoaders(loader) }
+                }.onFailure {
+                    Log.w(TAG, "ResourcesLoader directory fallback failed for ${file.name}: ${it.message}")
+                }.getOrNull()
+                if (fromDir != null && canOpenSample(fromDir)) return fromDir
+            }
+        }
+
+        return runCatching {
+            val assets = AssetManager::class.java.getDeclaredConstructor().newInstance()
+            val addAssetPath = AssetManager::class.java.getMethod("addAssetPath", String::class.java)
+            val cookie = (addAssetPath.invoke(assets, file.absolutePath) as? Int) ?: 0
+            check(cookie != 0) { "addAssetPath returned 0" }
+            val base = context.resources
+            Resources(assets, base.displayMetrics, base.configuration)
+        }.onFailure {
+            Log.w(TAG, "Failed attaching plugin resources for ${file.name}: ${it.message}")
+        }.getOrNull()
+    }
+
     companion object {
         private const val TAG = "TvPluginRuntime"
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
     }
+}
+
+internal fun extractPluginAssets(archive: File, destRoot: File): Int {
+    val assetsCanonical = File(destRoot, "assets").canonicalPath
+    var count = 0
+    ZipFile(archive).use { zip ->
+        val entries = zip.entries()
+        while (entries.hasMoreElements()) {
+            val entry = entries.nextElement()
+            if (entry.isDirectory || !entry.name.startsWith("assets/")) continue
+            val outFile = File(destRoot, entry.name)
+            if (!outFile.canonicalPath.startsWith(assetsCanonical + File.separator)) continue
+            if (outFile.isFile && outFile.length() == entry.size) {
+                count++
+                continue
+            }
+            outFile.parentFile?.mkdirs()
+            zip.getInputStream(entry).use { input ->
+                outFile.outputStream().use { input.copyTo(it) }
+            }
+            count++
+        }
+    }
+    return count
 }

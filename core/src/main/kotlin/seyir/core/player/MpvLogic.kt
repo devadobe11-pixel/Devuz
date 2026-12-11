@@ -248,17 +248,26 @@ object MpvArgs {
      * Gömülü oynatma seçenekleri ([PlayRequest.embed]): mpv [windowId] penceresinin içine çizer. Fare ve klavye
      * uygulamanın denetim katmanına gider; mpv'nin OSC'si, ekran iletileri ve kısayolları kapatılır.
      */
-    fun embedArgs(windowId: Long): List<String> = listOf(
-        "--wid=$windowId",
-        "--osc=no",
-        "--osd-bar=no",
-        "--osd-level=0",
-        "--input-default-bindings=no",
-        "--input-vo-keyboard=no",
-        "--no-input-cursor",
-        "--cursor-autohide=no",
-        "--keepaspect-window=no",
-    )
+    fun embedArgs(
+        windowId: Long,
+        linux: Boolean = !seyir.core.AppDirs.isWindows && !seyir.core.AppDirs.isMac,
+    ): List<String> = buildList {
+        add("--wid=$windowId")
+        // AWT Canvas gives an X11/XWayland window ID; force X11 GL so Wayland sessions don't reject --wid
+        if (linux) add("--gpu-context=x11egl,x11")
+        addAll(
+            listOf(
+                "--osc=no",
+                "--osd-bar=no",
+                "--osd-level=0",
+                "--input-default-bindings=no",
+                "--input-vo-keyboard=no",
+                "--no-input-cursor",
+                "--cursor-autohide=no",
+                "--keepaspect-window=no",
+            ),
+        )
+    }
 
     /**
      * Varsayılan seçenekler, ardından [PlayRequest.extraArgs] (varsayılanları ezebilir), en sonda `--` ve adres.

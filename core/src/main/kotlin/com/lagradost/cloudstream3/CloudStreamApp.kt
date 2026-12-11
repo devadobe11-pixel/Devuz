@@ -11,7 +11,7 @@ import seyir.core.SeyirLog
 
 open class CloudStreamApp {
     companion object {
-        private var _context: Context? = Context()
+        private var _context: Context? = android.app.Application()
         var context: Context?
             get() = _context
             set(value) { _context = value }

@@ -236,6 +236,15 @@ class CloudStreamShimsTest {
         click.onClick(dlg, 1)
         multi.onClick(dlg, 2, true)
         assertEquals(3, clicked)
+        val app = CloudStreamApp.context as android.app.Application
+        val callbacks = object : android.app.Application.ActivityLifecycleCallbacks {}
+        app.registerActivityLifecycleCallbacks(callbacks)
+        app.unregisterActivityLifecycleCallbacks(callbacks)
+        val audio = Context().getSystemService("audio") as android.media.AudioManager
+        assertTrue(audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) > 0)
+        assertTrue(PluginCompatibility.isOptionalAndroidUiClass("android/app/Application"))
+        assertTrue(PluginCompatibility.isOptionalAndroidUiClass("android/app/Application\$ActivityLifecycleCallbacks"))
+        assertTrue(PluginCompatibility.isOptionalAndroidUiClass("android/media/AudioManager"))
         assertTrue(Cs3Converter.isReplacedAndroidBundle("com/phisher98/cf/CfSilentSolver.class"))
         assertFalse(Cs3Converter.isReplacedAndroidBundle("com/phisher98/cf/CfWebViewDialog.class"))
         assertFalse(Cs3Converter.isReplacedAndroidBundle("com/phisher98/cf/CfTools.class"))

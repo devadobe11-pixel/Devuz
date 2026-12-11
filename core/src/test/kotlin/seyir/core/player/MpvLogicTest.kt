@@ -159,6 +159,17 @@ class MpvLogicTest {
     }
 
     @Test
+    fun `embedArgs adds x11 GL context only on Linux`() {
+        val linuxArgs = MpvArgs.embedArgs(12345L, linux = true)
+        assertTrue("--wid=12345" in linuxArgs)
+        assertTrue("--gpu-context=x11egl,x11" in linuxArgs)
+
+        val nonLinuxArgs = MpvArgs.embedArgs(12345L, linux = false)
+        assertTrue("--wid=12345" in nonLinuxArgs)
+        assertFalse(nonLinuxArgs.any { it.startsWith("--gpu-context=") })
+    }
+
+    @Test
     fun `json encoding of command stays single line for odd titles`() {
         val line = MpvMessageParser.encodeCommand(1, listOf("sub-add", "u", "auto", "satır\nsonu"))
         assertFalse(line.contains('\n'))

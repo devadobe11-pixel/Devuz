@@ -121,7 +121,7 @@ jobs:
       - name: Install Flatpak builder and Freedesktop runtime
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils xvfb
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
 
@@ -134,6 +134,19 @@ jobs:
           (cd dist/flatpak && sha256sum devuz-linux-x64.flatpak > SHA256SUMS-flatpak.txt)
           ls -lh dist/flatpak
           cat dist/flatpak/SHA256SUMS-flatpak.txt
+
+      - name: Smoke-test Flatpak bundle (bundled mpv + GUI under Xvfb)
+        run: |
+          flatpak install --user -y --reinstall dist/flatpak/devuz-linux-x64.flatpak
+          echo "=== Verifying Flatpak bundled mpv ==="
+          flatpak run --command=mpv com.devuz.app --version | head -n 2
+          flatpak run --command=mpv com.devuz.app --gpu-context=help | grep -q x11egl
+          flatpak run --command=mpv com.devuz.app --no-config --vo=null --ao=null --frames=1 av://lavfi:color=c=black:s=64x64:d=0.1
+          echo "=== Booting Flatpak Devuz GUI under Xvfb ==="
+          mkdir -p /tmp/devuz-flatpak-smoke
+          timeout 90s xvfb-run -a flatpak run --filesystem=/tmp/devuz-flatpak-smoke:rw --env=SEYIR_DATA=/tmp/devuz-flatpak-smoke --env=SEYIR_SCRIPT="wait:1|screen:plugins|screen:settings|wininfo|exit" com.devuz.app
+          cat /tmp/devuz-flatpak-smoke/seyir.log
+          grep -q "\[script\] wininfo tamam" /tmp/devuz-flatpak-smoke/seyir.log
 
       - name: Upload Flatpak artifact
         uses: actions/upload-artifact@v4

@@ -459,7 +459,7 @@ internal class MpvHost(
             try {
                 proc.inputStream.bufferedReader(Charsets.UTF_8).forEachLine { line ->
                     outputTail.add(line)
-                    SeyirLog.d(TAG, "mpv: $line")
+                    if (isImportantOutputLine(line)) SeyirLog.w(TAG, "mpv: $line") else SeyirLog.d(TAG, "mpv: $line")
                 }
             } catch (_: IOException) {
             }
@@ -869,5 +869,10 @@ internal class MpvHost(
 
         /** Oturumu bitiren `end-file` nedenleri; "quit" süreç çıkışıyla, "redirect" hiç bitirmez. */
         private val ENDING_REASONS = setOf("eof", "error", "stop")
+
+        internal fun isImportantOutputLine(line: String): Boolean {
+            val lower = line.lowercase(Locale.ROOT)
+            return "error" in lower || "failed" in lower || "cannot" in lower || "could not" in lower || "unsupported" in lower
+        }
     }
 }

@@ -121,7 +121,7 @@ jobs:
       - name: Install Flatpak builder and Freedesktop runtime
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils xvfb
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils xvfb ffmpeg
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
 
@@ -135,15 +135,18 @@ jobs:
           ls -lh dist/flatpak
           cat dist/flatpak/SHA256SUMS-flatpak.txt
 
-      - name: Smoke-test Flatpak bundle (bundled mpv + GUI under Xvfb)
+      - name: Smoke-test Flatpak bundle (bundled mpv + H.264/HEVC + GUI under Xvfb)
         run: |
           flatpak install --user -y --reinstall dist/flatpak/devuz-linux-x64.flatpak
-          echo "=== Verifying Flatpak bundled mpv ==="
-          flatpak run --command=mpv com.devuz.app --version | head -n 2
+          echo "=== Verifying Flatpak bundled mpv, Lua, and codecs ==="
+          flatpak run --command=mpv com.devuz.app --version | head -n 3
+          flatpak run --command=mpv com.devuz.app --vd=help | grep -qE '\bh264\b'
+          flatpak run --command=mpv com.devuz.app --vd=help | grep -qE '\bhevc\b'
           flatpak run --command=mpv com.devuz.app --gpu-context=help | grep -q x11egl
-          flatpak run --command=mpv com.devuz.app --no-config --vo=null --ao=null --frames=1 av://lavfi:color=c=black:s=64x64:d=0.1
-          echo "=== Booting Flatpak Devuz GUI under Xvfb ==="
           mkdir -p /tmp/devuz-flatpak-smoke
+          ffmpeg -y -f lavfi -i color=c=black:s=64x64:d=0.2 -c:v libx264 -pix_fmt yuv420p /tmp/devuz-flatpak-smoke/test-h264.mp4
+          flatpak run --command=mpv --filesystem=/tmp/devuz-flatpak-smoke:ro com.devuz.app --no-config --vo=null --ao=null /tmp/devuz-flatpak-smoke/test-h264.mp4
+          echo "=== Booting Flatpak Devuz GUI under Xvfb ==="
           timeout 90s xvfb-run -a flatpak run --filesystem=/tmp/devuz-flatpak-smoke:rw --env=SEYIR_DATA=/tmp/devuz-flatpak-smoke --env=SEYIR_SCRIPT="wait:1|screen:plugins|screen:settings|wininfo|exit" com.devuz.app
           cat /tmp/devuz-flatpak-smoke/seyir.log
           grep -q "\[script\] wininfo tamam" /tmp/devuz-flatpak-smoke/seyir.log

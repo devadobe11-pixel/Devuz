@@ -170,6 +170,13 @@ class MpvLogicTest {
     }
 
     @Test
+    fun `important mpv output lines surface at warn level`() {
+        assertTrue(MpvHost.isImportantOutputLine("[ffmpeg/video] h264: Failed to open decoder"))
+        assertTrue(MpvHost.isImportantOutputLine("VO: [gpu] Error initializing OpenGL"))
+        assertFalse(MpvHost.isImportantOutputLine(" (+) Video --vid=1 (h264 1920x1080)"))
+    }
+
+    @Test
     fun `json encoding of command stays single line for odd titles`() {
         val line = MpvMessageParser.encodeCommand(1, listOf("sub-add", "u", "auto", "satır\nsonu"))
         assertFalse(line.contains('\n'))

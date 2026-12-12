@@ -10,13 +10,13 @@ import java.util.concurrent.TimeUnit
  *
  * @property configDir Arayüz dosyalarının klasörü (`--config-dir`): scripts, fonts, script-opts, input.conf.
  *   Bu klasör verildiğinde kullanıcının kendi `mpv.conf` dosyası okunmaz; böylece arayüz ayarları bozulmaz.
- * @property language Arayüz dili ("tr" ya da "en"); uosc menüleri ve `seyir.lua` metinleri bu dile göre gelir.
+ * @property language Arayüz dili ("en"); uosc menüleri ve `seyir.lua` metinleri bu dile göre gelir.
  * @property thumbnailMpvPath İleri sarma önizlemesini üreten ikinci mpv sürecinin yürütülebilir dosyası.
  *   Windows'ta thumbfast bunu kendisi bulur; yalnız PATH dışında kurulu Linux mpv'si için verilir.
  */
 data class PlayerUi(
     val configDir: String,
-    val language: String = "tr",
+    val language: String = "en",
     val thumbnailMpvPath: String? = null,
 )
 
@@ -85,12 +85,14 @@ object MpvUi {
         }
     }
 
-    /** Arayüz diline göre `--script-opts` değeri; virgüllü seçenek değerleri bu biçimde taşınamaz, bu yüzden elenir. */
-    internal fun scriptOpts(ui: PlayerUi): String {
-        val lang = if (ui.language.lowercase(Locale.ROOT) == "en") "en" else "tr"
-        val parts = mutableListOf("uosc-languages=$lang", "seyir-lang=$lang")
-        ui.thumbnailMpvPath?.takeIf { it.isNotBlank() && !it.contains(',') }?.let { parts += "thumbfast-mpv_path=$it" }
-        return parts.joinToString(",")
+    /** Arayüz diline göre ayrı `--script-opts-append` bayrakları üretir (mpv her `-append` içinde yalnızca bir anahtar okur). */
+    internal fun scriptOptArgs(ui: PlayerUi): List<String> = buildList {
+        val lang = ui.language.lowercase(Locale.ROOT).takeIf { it == "en" } ?: "en"
+        add("--script-opts-append=uosc-languages=$lang")
+        add("--script-opts-append=seyir-lang=$lang")
+        ui.thumbnailMpvPath?.takeIf { it.isNotBlank() && !it.contains(',') }?.let {
+            add("--script-opts-append=thumbfast-mpv_path=$it")
+        }
     }
 }
 

@@ -205,6 +205,8 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     onPlay: (() -> Unit)? = null,
     playBusy: Boolean = false,
+    playIcon: ImageVector = Icons.Rounded.PlayArrow,
+    playLabel: String? = null,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -244,6 +246,8 @@ fun PosterCard(
             if (onPlay != null && (hovered || playBusy)) {
                 CardPlayButton(
                     busy = playBusy,
+                    icon = playIcon,
+                    label = playLabel ?: LocalStrings.current.play,
                     onClick = onPlay,
                     // İlerleme çubuğu varsa onun üstünde durur
                     modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = if (progress != null) 22.dp else 10.dp),
@@ -274,8 +278,13 @@ fun PosterCard(
 
 /** Afiş kartının sağ altındaki yuvarlak oynat düğmesi; karta tıklamadan ayrı çalışır. */
 @Composable
-private fun CardPlayButton(busy: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val t = LocalStrings.current
+private fun CardPlayButton(
+    busy: Boolean,
+    icon: ImageVector = Icons.Rounded.PlayArrow,
+    label: String = LocalStrings.current.play,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val scale by animateFloatAsState(if (hovered) 1.08f else 1f, tween(140))
@@ -287,13 +296,13 @@ private fun CardPlayButton(busy: Boolean, onClick: () -> Unit, modifier: Modifie
             .background(SeyirColors.accent)
             .hoverable(interaction)
             .clickable(interaction, indication = null, enabled = !busy, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = t.play },
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         if (busy) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = SeyirColors.onAccent)
         } else {
-            Icon(Icons.Rounded.PlayArrow, null, tint = SeyirColors.onAccent, modifier = Modifier.size(24.dp))
+            Icon(icon, null, tint = SeyirColors.onAccent, modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -314,6 +323,7 @@ fun PosterRow(
     caption: String? = null,
     /** Eklentinin afiş vermediği yapımlar için yedek afiş adresleri (adrese göre); başlıksız istek atılır. */
     posterFallbacks: Map<String, String> = emptyMap(),
+    subtitleOf: (SearchResponse) -> String? = { typeLabel(it.type?.name) },
     /** Verilirse kartlarda oynat düğmesi çıkar; [busyUrl] ayrıntısı yüklenen kartın adresidir. */
     onPlay: ((SearchResponse) -> Unit)? = null,
     busyUrl: String? = null,
@@ -327,7 +337,7 @@ fun PosterRow(
             PosterCard(
                 title = item.name,
                 posterUrl = own ?: posterFallbacks[item.url],
-                subtitle = typeLabel(item.type?.name),
+                subtitle = subtitleOf(item),
                 // Eklentiye ait başlıklar (Referer, çerez) üçüncü bir siteye gitmesin
                 posterHeaders = if (own != null) item.posterHeaders else null,
                 onPlay = onPlay?.let { play -> { play(item) } },
@@ -684,8 +694,7 @@ fun displayTitle(name: String): String = name.replace(Regex("""\s*\((?:19|20)\d{
  */
 fun cleanPlot(plot: String?): String? {
     val parts = plot?.split(Regex("-{4,}"))?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-    val turkish = I18n.current.locale.language == "tr"
-    return parts.firstOrNull { part -> part.any { it in "çğıöşüÇĞİÖŞÜ" } == turkish } ?: parts.firstOrNull()
+    return parts.firstOrNull { part -> part.none { it in "çğıöşüÇĞİÖŞÜ" } } ?: parts.firstOrNull()
 }
 
 /** TvType adlarının arayüz dilindeki karşılıkları. */

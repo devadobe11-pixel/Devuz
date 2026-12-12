@@ -28,10 +28,6 @@ enum class QualityPreference(val id: String, val target: QualityTarget) {
 
 /** Ham katmanlardan kullanıcıya gösterilecek katman listesi ve seçim mantığı. */
 object HlsQuality {
-    /**
-     * Bant genişliğinden yükseklik tahmini (çözünürlük vermeyen listeler için). Tipik H.264 merdiveninin
-     * tepe bant genişliklerine göre kabaca bölünmüştür; yalnız etiket ve tercih eşlemesi içindir.
-     */
     fun estimateHeight(bandwidth: Long): Int = when {
         bandwidth >= 14_000_000 -> 2160
         bandwidth >= 6_500_000 -> 1080
@@ -41,10 +37,6 @@ object HlsQuality {
         else -> 240
     }
 
-    /**
-     * Seçilebilir katmanlar: ses katmanları ve bant genişliği bilinmeyenler atılır, aynı yükseklikte
-     * birden çok katman varsa en yüksek bant genişlikli olan kalır. Yüksekten alçağa sıralıdır.
-     */
     fun layers(variants: List<HlsVariant>): List<HlsVariant> =
         variants
             .filter { !it.audioOnly && it.bandwidth > 0 }
@@ -52,7 +44,6 @@ object HlsQuality {
             .map { (_, group) -> group.maxBy { it.bandwidth } }
             .sortedByDescending { it.effectiveHeight }
 
-    /** [layers] listesinden isteğe en uygun katman; liste boşsa null. */
     fun choose(layers: List<HlsVariant>, target: QualityTarget): HlsVariant? {
         if (layers.isEmpty()) return null
         val sorted = layers.sortedByDescending { it.effectiveHeight }
@@ -63,12 +54,6 @@ object HlsQuality {
         }
     }
 
-    /**
-     * mpv'ye verilecek ek seçenekler. mpv `--hls-bitrate=<sayı>` ile bant genişliği o sayıyı aşmayan en
-     * yüksek katmanı açar; katmanın kendi BANDWIDTH değeri verildiği için tam o katman seçilir.
-     * "En yüksek" mpv'nin varsayılanı olduğundan seçenek eklenmez. Düşük katman da `min` yerine açık
-     * değerle istenir: `min` yalnız ses içeren bir katmanı seçebilir.
-     */
     fun mpvArgs(layers: List<HlsVariant>, target: QualityTarget): List<String> {
         if (target == QualityTarget.Highest) return emptyList()
         val chosen = choose(layers, target) ?: return emptyList()

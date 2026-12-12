@@ -40,7 +40,7 @@ fun shortcutFor(
     return if (preview) {
         when {
             alt && !ctrl && key == Key.DirectionLeft -> if (canGoBack) ShortcutAction.Back else null
-            ctrl && !alt && key == Key.F -> ShortcutAction.FocusSearch
+            ctrl && !alt && (key == Key.F || key == Key.K) -> ShortcutAction.FocusSearch
             !alt && !ctrl && key == Key.F11 -> ShortcutAction.ToggleFullscreen
             else -> null
         }

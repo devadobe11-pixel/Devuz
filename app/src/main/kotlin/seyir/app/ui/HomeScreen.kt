@@ -1,6 +1,7 @@
 package seyir.app.ui
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -85,6 +86,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 import seyir.app.AppController
 import seyir.app.HealthSource
+import seyir.app.MediaTypeFilter
 import seyir.app.userMessage
 import seyir.app.PlayContext
 import seyir.app.Screen
@@ -124,14 +126,18 @@ private const val HOME_TIMEOUT_MS = 25_000L
 @Composable
 fun HomeScreen(controller: AppController) {
     val t = LocalStrings.current
-    val candidates = controller.enabledProviders.filter { it.hasMainPage }
+    val allCandidates = controller.enabledProviders.filter { it.hasMainPage }
     if (controller.providers.isEmpty()) {
         Welcome(controller)
         return
     }
-    if (candidates.isEmpty()) {
+    if (allCandidates.isEmpty()) {
         EmptyPanel(t.noHomeProviders, t.noHomeProvidersHint, Icons.Rounded.Tv)
         return
+    }
+    var typeFilter by remember { mutableStateOf(MediaTypeFilter.All) }
+    val candidates = remember(allCandidates, typeFilter) {
+        allCandidates.filter { typeFilter.matchesProvider(it) }.ifEmpty { allCandidates }
     }
     val selected = candidates.firstOrNull { it.name == controller.settings.homeProvider }
         ?: candidates.first()
@@ -207,15 +213,25 @@ fun HomeScreen(controller: AppController) {
             )
             else -> {
                 val state = rememberLazyListState()
-                val featured = remember(feed.rows.size) {
-                    feed.rows.firstOrNull()?.list.orEmpty().distinctBy { it.url }.take(HERO_COUNT)
+                val visibleRows = remember(feed.rows.size, typeFilter, selected.name) {
+                    if (typeFilter == MediaTypeFilter.All) feed.rows.toList()
+                    else {
+                        val providerTypes = selected.supportedTypes.map { it.name }.toSet()
+                        feed.rows.mapNotNull { row ->
+                            val matched = row.list.filter { typeFilter.matchesItem(it, providerTypes) }
+                            if (matched.isNotEmpty()) HomePageList(row.name, matched, row.isHorizontalImages) else null
+                        }.ifEmpty { feed.rows.toList() }
+                    }
+                }
+                val featured = remember(visibleRows) {
+                    visibleRows.firstOrNull()?.list.orEmpty().distinctBy { it.url }.take(HERO_COUNT)
                 }
                 LazyColumn(Modifier.fillMaxSize(), state = state) {
                     if (featured.isNotEmpty()) {
                         item(key = "hero") { HomeHero(controller, selected, feed, featured) }
                     }
                     item(key = "continue") { ContinueRow(controller) }
-                    itemsIndexed(feed.rows, key = { index, row -> "$index|${row.name}" }) { _, row ->
+                    itemsIndexed(visibleRows, key = { index, row -> "$index|${row.name}" }) { _, row ->
                         PosterRow(
                             row.name,
                             row.list.distinctBy { it.url },
@@ -245,6 +261,14 @@ fun HomeScreen(controller: AppController) {
             Text(t.navHome, style = MaterialTheme.typography.titleSmall, color = SeyirColors.text)
             Spacer(Modifier.weight(1f))
             SupportPill(t.supportPill) { controller.openSupport() }
+            Spacer(Modifier.width(8.dp))
+            HomeTypePicker(typeFilter) { next ->
+                typeFilter = next
+                val matching = allCandidates.filter { next.matchesProvider(it) }
+                if (matching.isNotEmpty() && selected !in matching) {
+                    controller.updateSettings { it.copy(homeProvider = matching.first().name) }
+                }
+            }
             Spacer(Modifier.width(8.dp))
             ProviderPicker(candidates, selected) { api -> controller.updateSettings { it.copy(homeProvider = api.name) } }
             Spacer(Modifier.width(8.dp))
@@ -439,6 +463,58 @@ internal fun SupportPill(label: String, onClick: () -> Unit) {
 }
 
 /** Sağlayıcı seçici: araç çubuğunda yarı saydam hap. */
+@Composable
+private fun HomeTypePicker(selected: MediaTypeFilter, onSelect: (MediaTypeFilter) -> Unit) {
+    val t = LocalStrings.current
+    fun label(type: MediaTypeFilter) = when (type) {
+        MediaTypeFilter.All -> t.all
+        MediaTypeFilter.Movies -> t.typeMovie
+        MediaTypeFilter.Series -> t.typeSeries
+        MediaTypeFilter.Anime -> t.typeAnime
+    }
+    var open by remember { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(10.dp)
+    Box {
+        Row(
+            Modifier.height(40.dp).clip(shape)
+                .background(if (hovered) SeyirColors.surfaceHigh else SeyirColors.surface.copy(alpha = 0.86f))
+                .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+                .focusRing(interaction, shape)
+                .hoverable(interaction)
+                .clickable(interaction, indication = null, role = Role.DropdownList) { open = true }
+                .padding(start = 14.dp, end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                label(selected),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected == MediaTypeFilter.All) SeyirColors.textSecondary else SeyirColors.accent,
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp), tint = SeyirColors.textMuted)
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(12.dp),
+            containerColor = SeyirColors.surfaceHigh,
+            border = BorderStroke(1.dp, SeyirColors.hairline),
+        ) {
+            MediaTypeFilter.entries.forEach { entry ->
+                DropdownMenuItem(
+                    text = { Text(label(entry), style = MaterialTheme.typography.labelLarge) },
+                    trailingIcon = if (entry == selected) {
+                        { Icon(Icons.Rounded.Check, null, tint = SeyirColors.accent, modifier = Modifier.size(18.dp)) }
+                    } else null,
+                    onClick = { open = false; onSelect(entry) },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun ProviderPicker(providers: List<MainAPI>, selected: MainAPI, onSelect: (MainAPI) -> Unit) {
     var open by remember { mutableStateOf(false) }

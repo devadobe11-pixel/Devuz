@@ -252,7 +252,7 @@ fun LinksDialog(controller: AppController, context: PlayContext, onDismiss: () -
     }
 }
 
-private const val AUTOPLAY_GRACE_MS = 2_500L
+private const val AUTOPLAY_GRACE_MS = 1_200L
 
 /** Kaynaklar penceresi açıldıktan sonra dışarı tıklamanın kapatma sayılmadığı süre (çift tıklama aralığı). */
 private const val DISMISS_GUARD_MS = 600L
@@ -425,9 +425,5 @@ private fun hostOf(url: String) = runCatching { java.net.URI(url).host }.getOrNu
 
 private fun qualityLabel(quality: Int): String? = linkQualityLabel(quality)
 
-/** Bağlantı kalitesinin kısa adı ("1080p", "4K"); bilinmiyorsa null. */
-internal fun linkQualityLabel(quality: Int): String? = when {
-    quality <= 0 || quality == Qualities.Unknown.value -> null
-    quality >= 2160 -> "4K"
-    else -> "${quality}p"
-}
+/** Short quality badge ("1080p", "4K"), or null when unknown. */
+internal fun linkQualityLabel(quality: Int): String? = seyir.shared.linkQualityLabel(quality)

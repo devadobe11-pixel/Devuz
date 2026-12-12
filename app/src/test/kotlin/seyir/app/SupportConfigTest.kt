@@ -34,7 +34,6 @@ import com.lagradost.cloudstream3.MainAPI
 import org.jetbrains.skia.EncodedImageFormat
 import seyir.app.i18n.EnglishStrings
 import seyir.app.i18n.LocalStrings
-import seyir.app.i18n.TurkishStrings
 import seyir.app.ui.DONATION_ADDRESSES
 import seyir.app.ui.PageGutter
 import seyir.app.ui.ProviderPicker
@@ -69,11 +68,8 @@ class SupportConfigTest {
         assertEquals("devadobe11/devuz", UpdateService.REPOSITORY)
         assertEquals("https://gitlab.com/devadobe11/devuz#support", SUPPORT_VERIFY_URL)
         assertTrue(EnglishStrings.supportPill.isNotBlank())
-        assertTrue(TurkishStrings.supportPill.isNotBlank())
         assertTrue(EnglishStrings.verifyOnGitLab.isNotBlank())
-        assertTrue(TurkishStrings.verifyOnGitLab.isNotBlank())
         assertTrue(EnglishStrings.supportHint.contains("optional", ignoreCase = true))
-        assertTrue(TurkishStrings.supportHint.contains("isteğe bağlı", ignoreCase = true))
     }
 
     @OptIn(ExperimentalComposeUiApi::class)

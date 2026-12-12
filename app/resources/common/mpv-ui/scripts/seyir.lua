@@ -10,52 +10,32 @@
 --  * Aynı pencerede yeni dosya (`loadfile ... replace`): `start-file` olayında bölüm başlıkları ve kalite seçimi sıfırlanır.
 --  * Seyir ana menüsü (sağ tık / menü düğmesi): altyazı, ses, kalite, sonraki bölüm, hız, tam ekran.
 --
--- Dil: `--script-opts=seyir-lang=tr|en` (Seyir'in arayüz dili).
+-- Dil: `--script-opts=seyir-lang=en`.
 
 local mp = require 'mp'
 local utils = require 'mp.utils'
 local options = require 'mp.options'
 
-local opts = { lang = 'tr' }
+local opts = { lang = 'en' }
 options.read_options(opts, 'seyir')
 
-local TEXT = {
-	tr = {
-		menu = 'Menü',
-		subtitles = 'Altyazılar',
-		audio = 'Ses',
-		quality = 'Kalite',
-		next = 'Sonraki bölüm',
-		previous = 'Önceki bölüm',
-		speed = 'Oynatma hızı',
-		fullscreen = 'Tam ekran',
-		auto = 'Otomatik',
-		auto_hint = 'Pencere boyutuna göre',
-		no_quality = 'Bu yayında kalite seçeneği yok',
-		quality_changed = 'Kalite: %s',
-		loading_next = 'Sonraki bölüm yükleniyor…',
-		loading_previous = 'Önceki bölüm yükleniyor…',
-		normal = 'Normal',
-	},
-	en = {
-		menu = 'Menu',
-		subtitles = 'Subtitles',
-		audio = 'Audio',
-		quality = 'Quality',
-		next = 'Next episode',
-		previous = 'Previous episode',
-		speed = 'Playback speed',
-		fullscreen = 'Fullscreen',
-		auto = 'Auto',
-		auto_hint = 'Based on window size',
-		no_quality = 'No quality options for this stream',
-		quality_changed = 'Quality: %s',
-		loading_next = 'Loading next episode…',
-		loading_previous = 'Loading previous episode…',
-		normal = 'Normal',
-	},
+local T = {
+	menu = 'Menu',
+	subtitles = 'Subtitles',
+	audio = 'Audio',
+	quality = 'Quality',
+	next = 'Next episode',
+	previous = 'Previous episode',
+	speed = 'Playback speed',
+	fullscreen = 'Fullscreen',
+	auto = 'Auto',
+	auto_hint = 'Based on window size',
+	no_quality = 'No quality options for this stream',
+	quality_changed = 'Quality: %s',
+	loading_next = 'Loading next episode…',
+	loading_previous = 'Loading previous episode…',
+	normal = 'Normal',
 }
-local T = TEXT[opts.lang] or TEXT.tr
 
 -- Seyir ile iletişim (bkz. SeyirScript.kt)
 local MSG_NEXT = 'seyir-next'

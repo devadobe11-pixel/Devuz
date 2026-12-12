@@ -1,7 +1,6 @@
 package seyir.app
 
 import seyir.app.i18n.EnglishStrings
-import seyir.app.i18n.TurkishStrings
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -12,7 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class UserMessagesTest {
-    private val t = TurkishStrings
+    private val t = EnglishStrings
     private val en = EnglishStrings
 
     @Test

@@ -39,7 +39,7 @@ data class HlsVariant(
 
 /** HLS ana liste ayrıştırıcısı. Bellekte çalışır, ağa çıkmaz. */
 object HlsMasterParser {
-    private const val BOM = "﻿"
+    private const val BOM = "\uFEFF"
     private const val STREAM_INF = "#EXT-X-STREAM-INF:"
 
     private val RESOLUTION = Regex("""(\d+)\s*[xX]\s*(\d+)""")
@@ -66,7 +66,6 @@ object HlsMasterParser {
                 pending = parseAttributes(line.substring(STREAM_INF.length))
                 continue
             }
-            // Katman adresi, STREAM-INF'ten sonraki ilk etiket olmayan satırdır (araya yorum girebilir)
             if (line.startsWith("#")) continue
             val attrs = pending ?: continue
             pending = null
@@ -98,11 +97,7 @@ object HlsMasterParser {
         return list.isNotEmpty() && list.all { codec -> AUDIO_CODEC_PREFIXES.any { codec.startsWith(it) } }
     }
 
-    /**
-     * `KEY=değer,KEY2="tırnaklı, virgüllü değer"` öznitelik listesini ayrıştırır. Anahtarlar büyük harfe
-     * çevrilir; tırnaklar kaldırılır; tırnak dışındaki virgül ayraçtır.
-     */
-    internal fun parseAttributes(text: String): Map<String, String> {
+    fun parseAttributes(text: String): Map<String, String> {
         val result = LinkedHashMap<String, String>()
         var i = 0
         val n = text.length
@@ -117,7 +112,6 @@ object HlsMasterParser {
                 val end = text.indexOf('"', i + 1).let { if (it < 0) n else it }
                 value = text.substring(i + 1, end)
                 i = minOf(end + 1, n)
-                // Kapanış tırnağından sonraki artık karakterleri bir sonraki virgüle kadar at
                 while (i < n && text[i] != ',') i++
             } else {
                 val end = text.indexOf(',', i).let { if (it < 0) n else it }

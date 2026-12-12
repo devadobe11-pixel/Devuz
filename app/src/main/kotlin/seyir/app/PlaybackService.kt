@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MovieLoadResponse
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.network.CloudflareKiller
 import com.lagradost.cloudstream3.utils.ExtractorLink
@@ -15,24 +16,39 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import seyir.app.i18n.EnglishStrings
 import seyir.app.i18n.I18n
 import seyir.app.i18n.UiStrings
 import seyir.app.player.EmbeddedPlayer
+import seyir.app.player.ProviderOption
 import seyir.app.player.SourceOption
 import seyir.app.player.ThumbnailSource
+import seyir.app.tmdb.DiscoverEntry
 import seyir.app.ui.episodeCode
+import seyir.app.ui.isCamLink
+import seyir.app.ui.isCamSearchResponse
 import seyir.app.ui.orderedLinks
+import seyir.app.ui.qualityOf
+import seyir.app.ui.resumeTarget
+import seyir.app.ui.searchQualityBadge
+import seyir.app.ui.searchQualityRank
 import seyir.core.EpisodeLabels
 import seyir.core.Playable
 import seyir.core.nextAfter
 import seyir.core.previousBefore
 import seyir.core.playables
 import seyir.core.SeyirLog
+import seyir.core.withHardTimeout
 import seyir.core.browser.BrowserChallengeSolver
 import seyir.core.browser.BrowserLocator
 import seyir.core.hls.HlsQuality
@@ -54,6 +70,8 @@ import seyir.core.player.PlayerWindowState
 import seyir.core.player.SubtitleTrack
 import seyir.core.relay.StreamKind
 import seyir.core.relay.StreamRelay
+import seyir.shared.CandidateQualityProfile
+import seyir.shared.discoverCandidateComparator
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
 
@@ -246,6 +264,15 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
     @Volatile
     private var generation = 0L
     private var nextJob: Job? = null
+    private var discoverJob: Job? = null
+    private var discoverSweepJob: Job? = null
+    @Volatile
+    private var discoverSessionActive = false
+    @Volatile
+    private var discoverFallbacks: List<ProviderOption> = emptyList()
+    private val discoverTriedProviders = HashSet<String>()
+    @Volatile
+    private var startedAtMs = 0L
 
     /** Sıradaki bölümün önceden toplanan bağlantıları; hangi oynatma için toplandığı [generation]'da. */
     private class Prefetch(
@@ -272,11 +299,22 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
      * false ise sürmekte olan arama (yeni oturumu başlatanın kendisi) iptal edilmez.
      */
     @Synchronized
-    private fun newGeneration(cancelSearch: Boolean = true): Long {
+    private fun newGeneration(cancelSearch: Boolean = true, cancelDiscover: Boolean = true): Long {
         if (cancelSearch) {
             nextJob?.cancel()
             nextJob = null
             searchToken++
+        }
+        if (cancelDiscover) {
+            discoverJob?.cancel()
+            discoverJob = null
+            discoverSweepJob?.cancel()
+            discoverSweepJob = null
+            discoverSessionActive = false
+            discoverFallbacks = emptyList()
+            discoverTriedProviders.clear()
+            embedded.providerOptions = emptyList()
+            embedded.providerOptionsLoading = false
         }
         prefetch?.result?.cancel()
         prefetch = null
@@ -351,15 +389,331 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
             val msg = found.failure?.let { userMessage(it, I18n.current) } ?: I18n.current.noLinksFound
             return Result.failure(IllegalStateException(msg))
         }
+        val qualityTarget = preferredQualityTarget()
         val attempt = Attempt(
             generation = gen,
             context = context,
-            chain = orderedLinks(found.links),
+            chain = orderedLinks(found.links, qualityTarget),
             subtitles = found.subtitles,
             startAt = startAt.takeIf { it > 0.5 },
         )
         launchAttempt(attempt, notice = null)
         return Result.success(Unit)
+    }
+
+    /**
+     * Sağlayıcıyı ve bağlantıları doğrudan oynatıcı içinde açar (ayrıntı veya kaynaklar penceresi açmadan).
+     */
+    fun playDirect(target: Screen.Detail) {
+        lastError = null
+        val gen = newGeneration()
+        if (controller.settings.embeddedPlayer && player?.canEmbed == true) {
+            openEmbeddedPreview(target.name, null)
+        }
+        controller.scope.launch(Dispatchers.IO) {
+            val ok = runCatching { resolveAndStart(gen, target) }.getOrDefault(false)
+            if (!ok && gen == generation) {
+                val msg = I18n.current.noLinksFound
+                withContext(Dispatchers.Main) {
+                    lastError = msg
+                    embedded.preparing = false
+                    closeEmbedded()
+                }
+            }
+        }
+    }
+
+    /**
+     * Keşfet'ten seçilen yapımı tek tıkla oynatır: kısa bir kalite penceresiyle temiz HD/4K
+     * sağlayıcıları bekler, CAM/sinema çekimlerini geriye atar; birden çok temiz eşleşme varsa
+     * ilk 3 sağlayıcıyı paralel yoklayıp en yüksek çözünürlüğü (4K > 1080p > 720p) açar.
+     */
+    fun playFromDiscover(entry: DiscoverEntry) {
+        lastError = null
+        val gen = newGeneration()
+        discoverSessionActive = true
+        if (controller.settings.embeddedPlayer && player?.canEmbed == true) {
+            openEmbeddedPreview(entry.title, entry.year?.toString())
+        }
+        val apis = controller.search.matchingProvidersForDiscover(entry, excludeUnhealthy = true)
+        if (apis.isEmpty()) {
+            discoverSessionActive = false
+            lastError = I18n.current.noResults
+            closeEmbedded()
+            return
+        }
+        embedded.providerOptionsLoading = true
+        discoverJob = controller.scope.launch(Dispatchers.IO) {
+            val channel = Channel<Pair<MainAPI, com.lagradost.cloudstream3.SearchResponse>?>(apis.size)
+            discoverSweepJob = launch {
+                val gate = Semaphore(12)
+                try {
+                    coroutineScope {
+                        for (api in apis) {
+                            launch {
+                                val items = runCatching {
+                                    gate.withPermit {
+                                        withHardTimeout(this@coroutineScope, DISCOVER_SEARCH_TIMEOUT_MS) {
+                                            api.search(entry.title, 1)?.items.orEmpty()
+                                        }
+                                    }
+                                }.getOrDefault(emptyList())
+                                val best = SearchService.bestMatchForDiscover(entry, items)
+                                channel.trySend(if (best != null) api to best else null)
+                            }
+                        }
+                    }
+                } finally {
+                    channel.close()
+                }
+            }
+
+            val hits = ArrayList<Pair<MainAPI, com.lagradost.cloudstream3.SearchResponse>>()
+            fun providerOptionOf(api: MainAPI, item: com.lagradost.cloudstream3.SearchResponse): ProviderOption {
+                val detail = listOfNotNull(item.releaseYearOrNull()?.toString(), searchQualityBadge(item, entry.title))
+                    .joinToString(" · ")
+                    .ifEmpty { null }
+                return ProviderOption(api.name, item.url, item.name, detail)
+            }
+
+            fun updateOptionsFromHits() {
+                if (gen != generation) return
+                val sorted = hits.sortedWith(
+                    compareBy<Pair<MainAPI, com.lagradost.cloudstream3.SearchResponse>> { isCamSearchResponse(it.second, entry.title) }
+                        .thenBy { SearchService.autoPlayTier(entry, it.second) }
+                        .thenBy { searchQualityRank(it.second, entry.title) }
+                        .thenBy { SearchService.titleMatchRank(entry.title, it.second.name) }
+                        .thenBy { it.first.name },
+                )
+                embedded.providerOptions = sorted.map { (api, item) -> providerOptionOf(api, item) }
+                discoverFallbacks = sorted
+                    .filter { SearchService.autoPlayTier(entry, it.second) <= 1 }
+                    .map { (api, item) -> providerOptionOf(api, item) }
+            }
+
+            val qualityTarget = preferredQualityTarget()
+            val windowLimitMs = if (qualityTarget == QualityTarget.Highest) QUALITY_WINDOW_MS else CAPPED_QUALITY_WINDOW_MS
+            var firstCleanSeenAt: Long? = null
+            var firstTier1SeenAt: Long? = null
+            var fourKSeenAt: Long? = null
+            var remaining = apis.size
+
+            // Phase 1: quality-collection window so slow multi-res / 4K providers aren't beaten by fast 1080p scrapers
+            while (remaining > 0 && gen == generation) {
+                val now = System.currentTimeMillis()
+                val timeoutMs = when {
+                    qualityTarget == QualityTarget.Highest && fourKSeenAt != null -> (FOUR_K_GRACE_MS - (now - fourKSeenAt)).coerceAtLeast(1L)
+                    firstCleanSeenAt != null -> (windowLimitMs - (now - firstCleanSeenAt)).coerceAtLeast(1L)
+                    firstTier1SeenAt != null -> (TIER0_GRACE_MS - (now - firstTier1SeenAt)).coerceAtLeast(1L)
+                    else -> DISCOVER_SEARCH_TIMEOUT_MS + 1_000L
+                }
+                val received = withTimeoutOrNull(timeoutMs) { channel.receiveCatching() }
+                if (gen != generation) return@launch
+                if (received == null || received.isClosed) break
+                remaining--
+                val hit = received.getOrNull() ?: continue
+                hits += hit
+                updateOptionsFromHits()
+                val tier = SearchService.autoPlayTier(entry, hit.second)
+                val qRank = searchQualityRank(hit.second, entry.title)
+                val t = System.currentTimeMillis()
+                if (tier <= 1 && firstCleanSeenAt == null) firstCleanSeenAt = t
+                if (tier == 0 && qRank == 0 && fourKSeenAt == null) fourKSeenAt = t
+                if (tier == 1 && firstTier1SeenAt == null) firstTier1SeenAt = t
+            }
+
+            if (gen != generation) return@launch
+
+            val cleanCandidates = hits
+                .filter { SearchService.autoPlayTier(entry, it.second) <= 1 }
+                .sortedWith(
+                    compareBy<Pair<MainAPI, com.lagradost.cloudstream3.SearchResponse>> { searchQualityRank(it.second, entry.title) }
+                        .thenBy { SearchService.autoPlayTier(entry, it.second) }
+                        .thenBy { it.first.name },
+                )
+
+            var played = false
+            val probePool = cleanCandidates.take(MAX_PARALLEL_PROBE)
+            if (probePool.size >= 2) {
+                val probed = coroutineScope {
+                    probePool.map { (api, item) ->
+                        async {
+                            val target = Screen.Detail(api.name, item.url, item.name, item.posterUrl ?: entry.posterUrl)
+                            resolveCandidate(gen, target, graceMs = PROBE_GRACE_MS, maxMs = PROBE_MAX_MS, peekM3u8 = true)
+                        }
+                    }.awaitAll()
+                }.filterNotNull()
+
+                if (gen != generation) return@launch
+                // Rank candidates cleanly for the user's preferred target (4K/Highest vs 1080p/720p cap)
+                val winner = probed
+                    .filter { it.hasCleanLink }
+                    .sortedWith(
+                        compareBy<PreparedCandidate, CandidateQualityProfile>(discoverCandidateComparator(qualityTarget)) { it.profile }
+                            .thenBy { it.context.provider },
+                    )
+                    .firstOrNull()
+                if (winner != null) {
+                    discoverTriedProviders.add(winner.context.provider)
+                    controller.health.report(winner.context.provider, ok = true, source = HealthSource.SEARCH)
+                    launchPrepared(gen, winner, notice = null)
+                    played = true
+                } else {
+                    probePool.forEach { discoverTriedProviders.add(it.first.name) }
+                }
+            }
+
+            if (!played && gen == generation) {
+                val rest = if (probePool.size >= 2) cleanCandidates.drop(probePool.size) else cleanCandidates
+                for ((api, item) in rest) {
+                    if (gen != generation || !discoverTriedProviders.add(api.name)) continue
+                    val target = Screen.Detail(api.name, item.url, item.name, item.posterUrl ?: entry.posterUrl)
+                    val prepared = resolveCandidate(gen, target)
+                    if (prepared != null && prepared.hasCleanLink) {
+                        controller.health.report(api.name, ok = true, source = HealthSource.SEARCH)
+                        launchPrepared(gen, prepared, notice = null)
+                        played = true
+                        break
+                    }
+                }
+            }
+
+            if (!played && gen == generation) {
+                discoverSessionActive = false
+                discoverSweepJob?.cancel()
+                val camHits = hits
+                    .filter {
+                        SearchService.titleMatchRank(entry.title, it.second.name) == 0 &&
+                            SearchService.isYearCompatible(entry.year, it.second.releaseYearOrNull())
+                    }
+                    .sortedWith(
+                        compareBy<Pair<MainAPI, com.lagradost.cloudstream3.SearchResponse>> { searchQualityRank(it.second, entry.title) }
+                            .thenBy { it.first.name },
+                    )
+                    .map { (api, item) -> DiscoverStreamHit(api.name, item, SearchService.titleMatchRank(entry.title, item.name)) }
+
+                withContext(Dispatchers.Main) {
+                    embedded.providerOptionsLoading = false
+                    embedded.preparing = false
+                    closeEmbedded()
+                    if (camHits.isNotEmpty()) {
+                        controller.search.openDiscoverHits(entry, camHits, camOnly = true)
+                    } else {
+                        lastError = I18n.current.noLinksFound
+                    }
+                }
+                return@launch
+            }
+
+            // Keep draining remaining search results cleanly so PlayerMenu.Sources gets full provider list
+            for (msg in channel) {
+                if (gen != generation) return@launch
+                if (msg != null) {
+                    hits += msg
+                    updateOptionsFromHits()
+                }
+            }
+            if (gen == generation) embedded.providerOptionsLoading = false
+        }
+    }
+
+    private fun preferredQualityTarget(): QualityTarget =
+        QualityPreference.fromId(controller.settings.defaultQuality).target
+
+    private class PreparedCandidate(
+        val context: PlayContext,
+        val chain: List<ExtractorLink>,
+        val subtitles: List<SubtitleFile>,
+        val startAt: Double?,
+        val hasCleanLink: Boolean,
+        val profile: CandidateQualityProfile,
+    )
+
+    private suspend fun resolveCandidate(
+        gen: Long,
+        target: Screen.Detail,
+        startAt: Double? = null,
+        preferredEpisode: Playable? = null,
+        graceMs: Long = NEXT_GRACE_MS,
+        maxMs: Long = NEXT_MAX_MS,
+        peekM3u8: Boolean = false,
+    ): PreparedCandidate? {
+        val api = controller.provider(target.provider) ?: return null
+        val response = runCatching {
+            withHardTimeout(controller.scope, QUICK_PLAY_TIMEOUT_MS) { api.load(target.url) }
+        }.getOrNull() ?: return null
+        if (gen != generation) return null
+        if ((response as? MovieLoadResponse)?.comingSoon == true) return null
+        val t = I18n.current
+        val items = response.playables(UiEpisodeLabels(t))
+        if (items.isEmpty()) return null
+        val matchedEpisode = if (preferredEpisode?.season != null && preferredEpisode.episode != null) {
+            items.firstOrNull { it.season == preferredEpisode.season && it.episode == preferredEpisode.episode }
+        } else null
+        val item = matchedEpisode ?: resumeTarget(items, controller.library.entriesFor(target.provider, target.url)) ?: return null
+        val resolvedStartAt = if (preferredEpisode != null) {
+            if (matchedEpisode != null) startAt else 0.0
+        } else startAt
+        val found = collectLinks(api, item, graceMs = graceMs, maxMs = maxMs)
+        if (gen != generation || found.links.isEmpty()) return null
+        val chain = orderedLinks(found.links, preferredQualityTarget())
+        val cleanChain = chain.filter { !isCamLink(it) }
+        val peekedHeights = if (peekM3u8 && cleanChain.isNotEmpty()) {
+            val m3u8Targets = cleanChain.filter { it.type == ExtractorLinkType.M3U8 }.take(2)
+            withTimeoutOrNull(M3U8_PEEK_TIMEOUT_MS) {
+                coroutineScope {
+                    m3u8Targets.map { link -> async { layersOf(link, target.provider).map { it.effectiveHeight } } }
+                        .awaitAll()
+                        .flatten()
+                }
+            }.orEmpty()
+        } else emptyList()
+        val hasClean = cleanChain.isNotEmpty()
+        val profile = CandidateQualityProfile.from(chain, peekedHeights, found.subtitles.size)
+        val context = PlayContext(
+            provider = target.provider,
+            loadUrl = target.url,
+            showName = response.name,
+            posterUrl = response.posterUrl ?: target.posterUrl,
+            item = item,
+            siblings = items,
+        )
+        return PreparedCandidate(context, chain, found.subtitles, resolvedStartAt, hasClean, profile)
+    }
+
+    private fun launchPrepared(gen: Long, prepared: PreparedCandidate, notice: String?) {
+        activeContext = prepared.context
+        val attempt = Attempt(
+            generation = gen,
+            context = prepared.context,
+            chain = prepared.chain,
+            subtitles = prepared.subtitles,
+            startAt = prepared.startAt?.takeIf { it > 0.5 },
+        )
+        launchAttempt(attempt, notice)
+    }
+
+    private suspend fun resolveAndStart(
+        gen: Long,
+        target: Screen.Detail,
+        startAt: Double? = null,
+        preferredEpisode: Playable? = null,
+        notice: String? = null,
+    ): Boolean {
+        val prepared = resolveCandidate(gen, target, startAt, preferredEpisode) ?: return false
+        launchPrepared(gen, prepared, notice)
+        return true
+    }
+
+    private fun openEmbeddedPreview(title: String, subtitle: String?) {
+        embedded.title = title
+        embedded.subtitle = subtitle
+        embedded.sources = emptyList()
+        embedded.episodes = emptyList()
+        embedded.currentEpisode = null
+        embedded.provider = null
+        embedded.preparing = true
+        embedded.open = true
     }
 
     private fun openEmbedded(context: PlayContext) {
@@ -371,6 +725,12 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
 
     /** Oynatıcı ekranını kapatır ve dosyasız kalan mpv'yi bitirir (oynatılan dosyaya dokunmaz). */
     private fun closeEmbedded() {
+        discoverJob?.cancel()
+        discoverJob = null
+        discoverSweepJob?.cancel()
+        discoverSweepJob = null
+        discoverSessionActive = false
+        discoverFallbacks = emptyList()
         if (!embedded.open) return
         embedded.open = false
         embedded.preparing = false
@@ -380,6 +740,8 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
         embedded.notice = null
         embedded.menu = null
         embedded.sources = emptyList()
+        embedded.providerOptions = emptyList()
+        embedded.providerOptionsLoading = false
         embedded.episodes = emptyList()
         embedded.currentEpisode = null
         embedded.thumbnails?.close()
@@ -419,6 +781,35 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
         val notice = I18n.current.sourceSwitched(sourceName(current.chain[index]))
         SeyirLog.i(TAG, "Oynatıcıdan kaynak değiştirildi: ${sourceName(current.chain[index])}")
         launchAttempt(next, notice)
+    }
+
+    /** Oynatıcının kaynaklar menüsünden başka bir sağlayıcıya (aynı konum ve bölümle) geçer. */
+    fun playerSwitchProvider(option: ProviderOption) {
+        val current = activeAttempt?.takeIf { it.generation == generation } ?: return
+        if (option.provider == current.context.provider && option.url == current.context.loadUrl) return
+        val position = embedded.controls?.state?.value?.position
+        val preferredEpisode = current.context.item
+        val gen = newGeneration(cancelDiscover = false)
+        discoverTriedProviders.add(option.provider)
+        embedded.preparing = true
+        controller.scope.launch(Dispatchers.IO) {
+            val t = I18n.current
+            val ok = runCatching {
+                resolveAndStart(
+                    gen = gen,
+                    target = Screen.Detail(option.provider, option.url, option.title, current.context.posterUrl),
+                    startAt = position,
+                    preferredEpisode = preferredEpisode,
+                    notice = t.providerSwitched(option.provider),
+                )
+            }.getOrDefault(false)
+            if (!ok && gen == generation) {
+                withContext(Dispatchers.Main) {
+                    embedded.preparing = false
+                    embedded.showNotice("${option.provider}: ${t.noLinksFound}")
+                }
+            }
+        }
     }
 
     /** Oynatıcının bölüm listesinden seçilen bölümü açar (bağlantıları o an aranır). */
@@ -513,6 +904,7 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
         // Oynatma başlar başlamaz geçmişe yaz ki "Devam et" listesinde hemen görünsün
         record(context, start, previous?.duration, finished = false)
         nowPlaying = title
+        startedAtMs = System.currentTimeMillis()
         SeyirLog.i(
             TAG,
             "Oynatılıyor: $title ($url, başlangıç ${start.toInt()} sn, ${tracks.size} altyazı, ${audio.size} ayrı ses, " +
@@ -646,8 +1038,8 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
     ).joinToString(" · ").ifBlank { null }
 
     /** Oynatıcı arayüzü açıksa mpv'ye verilecek arayüz ayarı. */
-    private fun playerUi(t: UiStrings): PlayerUi? = uiDir?.let { dir ->
-        PlayerUi(dir, if (t === EnglishStrings) "en" else "tr", uiMpvPath)
+    private fun playerUi(@Suppress("UNUSED_PARAMETER") t: UiStrings): PlayerUi? = uiDir?.let { dir ->
+        PlayerUi(dir, "en", uiMpvPath)
     }
 
     /**
@@ -730,9 +1122,35 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
         val next = attempt.index + 1
         if (next < attempt.chain.size) {
             startAttempt(attempt.copy(index = next), notice = t.sourceSwitched(sourceName(attempt.chain[next])))
-        } else {
+        } else if (!tryNextDiscoverProvider(attempt, reason)) {
             giveUp(attempt, reason)
         }
+    }
+
+    private fun tryNextDiscoverProvider(attempt: Attempt, reason: String): Boolean {
+        if (!discoverSessionActive) return false
+        if (System.currentTimeMillis() - startedAtMs > EARLY_PROVIDER_FALLBACK_MS) return false
+        val nextOption = synchronized(discoverTriedProviders) {
+            discoverFallbacks.firstOrNull { discoverTriedProviders.add(it.provider) }
+        } ?: return false
+        val gen = newGeneration(cancelDiscover = false)
+        embedded.preparing = true
+        SeyirLog.w(TAG, "Sağlayıcı kaynakları açılmadı ($reason), yedek sağlayıcıya geçiliyor: ${nextOption.provider}")
+        controller.scope.launch(Dispatchers.IO) {
+            val ok = runCatching {
+                resolveAndStart(
+                    gen = gen,
+                    target = Screen.Detail(nextOption.provider, nextOption.url, nextOption.title, attempt.context.posterUrl),
+                    startAt = attempt.startAt,
+                    preferredEpisode = attempt.context.item,
+                    notice = I18n.current.providerSwitched(nextOption.provider),
+                )
+            }.getOrDefault(false)
+            if (!ok && gen == generation) {
+                withContext(Dispatchers.Main) { giveUp(attempt, reason) }
+            }
+        }
+        return true
     }
 
     private fun giveUp(attempt: Attempt, reason: String) {
@@ -776,7 +1194,10 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
                 if (embedded.open) embedded.preparing = true
                 launchAttempt(next, notice)
             }
-            PlaybackFlow.Decision.Exhausted -> giveUp(attempt, failureReason(summary))
+            PlaybackFlow.Decision.Exhausted -> {
+                val reason = failureReason(summary)
+                if (!tryNextDiscoverProvider(attempt, reason)) giveUp(attempt, reason)
+            }
             PlaybackFlow.Decision.PlayNext -> {
                 nowPlaying = null
                 playNext(attempt)
@@ -880,7 +1301,12 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
      * Öğenin bağlantılarını toplar. İlk bağlantıdan [NEXT_GRACE_MS] sonra (yavaş bir kaynak
      * beklenmesin) ya da arama bitince döner; hiçbir şey gelmezse [NEXT_MAX_MS] sonra vazgeçer.
      */
-    private suspend fun collectLinks(api: MainAPI, item: Playable): CollectedLinks {
+    private suspend fun collectLinks(
+        api: MainAPI,
+        item: Playable,
+        graceMs: Long = NEXT_GRACE_MS,
+        maxMs: Long = NEXT_MAX_MS,
+    ): CollectedLinks {
         val links = CopyOnWriteArrayList<ExtractorLink>()
         val subs = CopyOnWriteArrayList<SubtitleFile>()
         val failure = AtomicReference<Throwable?>()
@@ -906,8 +1332,8 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
                 delay(NEXT_POLL_MS)
                 val now = System.currentTimeMillis()
                 if (links.isNotEmpty() && firstLinkAt == 0L) firstLinkAt = now
-                if (firstLinkAt != 0L && now - firstLinkAt >= NEXT_GRACE_MS) break
-                if (now - startedAt >= NEXT_MAX_MS) break
+                if (firstLinkAt != 0L && now - firstLinkAt >= graceMs) break
+                if (now - startedAt >= maxMs) break
             }
         } finally {
             job.cancel()
@@ -1019,6 +1445,17 @@ class PlaybackService(private val controller: AppController) : AutoCloseable {
 
         /** Oynatıcı ekranı yeni açıldıysa video tuvalinin ekrana gelmesi için beklenen en uzun süre. */
         const val SURFACE_WAIT_MS = 5_000L
+        const val DISCOVER_SEARCH_TIMEOUT_MS = 8_000L
+        const val QUALITY_WINDOW_MS = 1_800L
+        const val CAPPED_QUALITY_WINDOW_MS = 850L
+        const val FOUR_K_GRACE_MS = 350L
+        const val TIER0_GRACE_MS = 1_800L
+        const val MAX_PARALLEL_PROBE = 5
+        const val M3U8_PEEK_TIMEOUT_MS = 1_400L
+        const val PROBE_GRACE_MS = 2_000L
+        const val PROBE_MAX_MS = 4_500L
+        const val EARLY_PROVIDER_FALLBACK_MS = 15_000L
+        const val QUICK_PLAY_TIMEOUT_MS = 20_000L
     }
 }
 

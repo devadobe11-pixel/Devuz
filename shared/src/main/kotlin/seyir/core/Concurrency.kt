@@ -8,10 +8,8 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
 /**
- * [block]'u IO'da çalıştırır ve en çok [timeoutMillis] bekler; süre dolarsa `TimeoutCancellationException` fırlar.
- * İş [scope] içinde ayrı başlatıldığı için iptale/zaman aşımına bakmayan (engelleyici) eklenti kodu
- * beklemeyi takılı bırakmaz; iş kendi başına bitene kadar arka planda sürer. İşin hatası çağırana taşınır.
- * [extraContext] işin bağlamına eklenir (ör. [NoSolve.context]).
+ * Runs [block] on [Dispatchers.IO] for up to [timeoutMillis], throwing `TimeoutCancellationException` if it stalls.
+ * Because the child job runs under [scope], blocking plugin calls that ignore cancellation cannot freeze the caller.
  */
 suspend fun <T> withHardTimeout(
     scope: CoroutineScope,
@@ -19,7 +17,6 @@ suspend fun <T> withHardTimeout(
     extraContext: CoroutineContext = EmptyCoroutineContext,
     block: suspend () -> T,
 ): T {
-    // Hata Result içinde taşınır: başarısız bir async, üst kapsamı (uygulama kapsamını) iptal etmesin
     val work = scope.async(Dispatchers.IO + extraContext) { runCatching { block() } }
     try {
         return withTimeout(timeoutMillis) { work.await() }.getOrThrow()

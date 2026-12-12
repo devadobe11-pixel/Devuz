@@ -92,6 +92,49 @@ class TmdbClient(
     /** Aramada yıl eki ve fazlalıklar ayıklanmış başlık: "El Camino (2019)" → "El Camino". */
     private fun searchTerm(title: String): String = title.replace(Regex("""\s*\((?:19|20)\d{2}\)\s*$"""), "").trim().ifEmpty { title }
 
+    suspend fun discover(
+        kinds: List<TmdbKind>,
+        genre: String?,
+        minRating: Double?,
+        maxRating: Double?,
+        sortBy: String,
+        originalLanguage: String? = null,
+        extraGenreId: Int? = null,
+        page: Int = 1,
+    ): List<DiscoverEntry> {
+        if (!enabled || kinds.isEmpty()) return emptyList()
+        val genreIds = listOfNotNull(genre?.let { genreIdFor(it) }, extraGenreId).distinct()
+        return withContext(Dispatchers.IO) {
+            coroutineScope {
+                kinds.map { kind ->
+                    async {
+                        val params = linkedMapOf(
+                            "include_adult" to "false",
+                            "page" to page.coerceAtLeast(1).toString(),
+                            "sort_by" to sortBy,
+                            "vote_count.gte" to if (minRating != null && minRating >= 8.0) "150" else "50",
+                        )
+                        minRating?.let { params["vote_average.gte"] = it.toString() }
+                        maxRating?.let { params["vote_average.lte"] = it.toString() }
+                        if (genreIds.isNotEmpty()) params["with_genres"] = genreIds.joinToString(",")
+                        originalLanguage?.let { params["with_original_language"] = it }
+                        val body = fetch("/discover/${kind.path}", params) ?: return@async emptyList()
+                        parseSearch(body, kind).map { info ->
+                            DiscoverEntry(
+                                title = info.title,
+                                typeName = if (kind == TmdbKind.Movie) "Movie" else "TvSeries",
+                                year = info.year,
+                                posterUrl = info.posterUrl,
+                                rating = info.rating,
+                                genres = info.genres,
+                            )
+                        }
+                    }
+                }.awaitAll().flatten()
+            }
+        }
+    }
+
     private fun searchBlocking(kind: TmdbKind, term: String): List<TmdbInfo> {
         val body = fetch("/search/${kind.path}", mapOf("query" to term, "include_adult" to "false", "page" to "1"))
             ?: return emptyList()
@@ -188,6 +231,10 @@ class TmdbClient(
             val date = text(node, if (kind == TmdbKind.Movie) "release_date" else "first_air_date")
             val votes = node.get("vote_count")?.asInt() ?: 0
             val average = node.get("vote_average")?.asDouble() ?: 0.0
+            val genres = node.get("genre_ids")?.takeIf { it.isArray }
+                ?.mapNotNull { TMDB_GENRES[it.asInt()] }
+                ?.distinct()
+                .orEmpty()
             return TmdbInfo(
                 id = id,
                 kind = kind,
@@ -199,10 +246,44 @@ class TmdbClient(
                 backdropUrl = text(node, "backdrop_path")?.let { BACKDROP_BASE + it },
                 rating = average.takeIf { votes > 0 && it > 0.0 },
                 voteCount = votes,
+                genres = genres,
             )
         }
 
         private fun text(node: JsonNode, field: String): String? =
             node.get(field)?.takeIf { !it.isNull }?.asText()?.trim()?.takeIf { it.isNotEmpty() }
+
+        private fun genreIdFor(name: String): Int? =
+            TMDB_GENRES.entries.firstOrNull { it.value.equals(name, ignoreCase = true) }?.key
+
+        private val TMDB_GENRES = mapOf(
+            28 to "Action",
+            12 to "Adventure",
+            16 to "Animation",
+            35 to "Comedy",
+            80 to "Crime",
+            99 to "Documentary",
+            18 to "Drama",
+            10751 to "Family",
+            14 to "Fantasy",
+            36 to "History",
+            27 to "Horror",
+            10402 to "Music",
+            9648 to "Mystery",
+            10749 to "Romance",
+            878 to "Sci-Fi",
+            10770 to "TV Movie",
+            53 to "Thriller",
+            10752 to "War",
+            37 to "Western",
+            10759 to "Action & Adventure",
+            10762 to "Kids",
+            10763 to "News",
+            10764 to "Reality",
+            10765 to "Sci-Fi & Fantasy",
+            10766 to "Soap",
+            10767 to "Talk",
+            10768 to "War & Politics",
+        )
     }
 }

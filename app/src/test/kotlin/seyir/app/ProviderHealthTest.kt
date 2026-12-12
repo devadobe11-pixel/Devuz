@@ -1,9 +1,8 @@
 package seyir.app
 
 import seyir.app.data.JsonStore
-import seyir.app.i18n.TurkishStrings
-import seyir.core.FailureKind
 import seyir.app.i18n.EnglishStrings
+import seyir.core.FailureKind
 import seyir.core.ProbeFailure
 import seyir.core.ProbeResult
 import seyir.core.ProbeStatus
@@ -79,7 +78,7 @@ class ProviderHealthTest {
 
     @Test
     fun `probe error details reuse the known message mapping`() {
-        val t = TurkishStrings
+        val t = EnglishStrings
         assertEquals(t.errorForbidden, probeFailureText(t, ProbeFailure(FailureKind.ERROR, "HTTP 403 Forbidden")))
         assertEquals(t.errorSsl, probeFailureText(t, ProbeFailure(FailureKind.NETWORK, "PKIX path building failed")))
         assertEquals(t.probeFailNetwork, probeFailureText(t, ProbeFailure(FailureKind.NETWORK, "Unable to resolve host \"x\"")))
@@ -96,16 +95,15 @@ class ProviderHealthTest {
     @Test
     fun `cloudflare challenge has its own text and label and is not red`() {
         val result = challengeResult()
-        for (t in listOf(TurkishStrings, EnglishStrings)) {
-            assertEquals(t.probeFailCloudflare, probeFailureText(t, ProbeFailure(FailureKind.CLOUDFLARE, "site.example")))
-            assertEquals(t.probeStatusChallenge, probeResultLabel(t, result))
-        }
-        assertTrue("Cloudflare" in TurkishStrings.probeFailCloudflare && "Cloudflare" in EnglishStrings.probeFailCloudflare)
+        val t = EnglishStrings
+        assertEquals(t.probeFailCloudflare, probeFailureText(t, ProbeFailure(FailureKind.CLOUDFLARE, "site.example")))
+        assertEquals(t.probeStatusChallenge, probeResultLabel(t, result))
+        assertTrue("Cloudflare" in EnglishStrings.probeFailCloudflare)
         // Rozet rengi sarı; sağlık kaydı için kırmızı değil
         assertEquals(ProbeStatus.YELLOW, result.status)
         // Sıradan sarı sonuç eski etiketini korur
         val partial = ProbeResult("Kanal", listOf(StepResult(ProbeStepKind.SEARCH, StepStatus.OK), StepResult(ProbeStepKind.LOAD, StepStatus.OK)))
-        assertEquals(TurkishStrings.probeStatusPartial, probeResultLabel(TurkishStrings, partial))
+        assertEquals(EnglishStrings.probeStatusPartial, probeResultLabel(EnglishStrings, partial))
     }
 
     @Test

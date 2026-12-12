@@ -189,7 +189,14 @@ private fun ApplicationScope.MainWindow(controller: AppController, state: Window
             }
         },
         // Gelen aşama: Esc ve "/" yalnız alt bileşenler (menü, pencere, metin kutusu) tüketmediyse
-        onKeyEvent = { event -> controller.handleShortcut(event, preview = false) { fullscreenRef[0]?.toggle() } },
+        onKeyEvent = { event ->
+            if (event.type == KeyEventType.KeyDown && event.key == androidx.compose.ui.input.key.Key.Escape && fullscreenRef[0]?.isFullscreen == true) {
+                fullscreenRef[0]?.exit()
+                true
+            } else {
+                controller.handleShortcut(event, preview = false) { fullscreenRef[0]?.toggle() }
+            }
+        },
     ) {
         val fullscreen = remember(window, state) {
             FullscreenController(window, state) { controller.playback.embedded.fullscreen = it }
@@ -232,7 +239,7 @@ private fun AppController.handleShortcut(event: KeyEvent, preview: Boolean, onTo
         alt = event.isAltPressed,
         ctrl = event.isCtrlPressed,
         preview = preview,
-        overlayOpen = linksRequest != null || pluginActions.pickerRepository != null || watchParty.pendingPluginInstall != null,
+        overlayOpen = linksRequest != null || search.state.pickedDiscover != null || pluginActions.pickerRepository != null || watchParty.pendingPluginInstall != null,
         canGoBack = navigator.canGoBack,
     ) ?: return false
     when (action) {

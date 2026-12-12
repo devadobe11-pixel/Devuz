@@ -72,7 +72,7 @@ class MpvUiSmokeTest {
             url = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
             title = "Seyir arayüz denemesi",
             startSeconds = 60.0,
-            ui = PlayerUi(ui!!.absolutePath, "tr"),
+            ui = PlayerUi(ui!!.absolutePath, "en"),
             extraArgs = listOf(
                 "--vo=null", "--ao=null", "--msg-level=all=v", "--log-file=${log.absolutePath}", "--script=${driver.absolutePath}",
             ),

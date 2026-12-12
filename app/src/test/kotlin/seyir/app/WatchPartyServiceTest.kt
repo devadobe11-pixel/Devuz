@@ -2,7 +2,6 @@ package seyir.app
 
 import seyir.app.data.AppSettings
 import seyir.app.i18n.EnglishStrings
-import seyir.app.i18n.TurkishStrings
 import seyir.core.Playable
 import seyir.core.player.MediaTrack
 import kotlin.test.Test
@@ -21,7 +20,6 @@ class WatchPartyServiceTest {
         assertEquals(hi, findMatchingTrack(listOf(hi), "hi"))
         assertNull(findMatchingTrack(listOf(en), "ja"))
         assertTrue(EnglishStrings.guideTitle.isNotBlank() && EnglishStrings.guideShortcutsBody.contains("Z / X"))
-        assertTrue(TurkishStrings.guideTitle.isNotBlank() && TurkishStrings.guideShortcutsBody.contains("Z / X"))
         assertTrue(shouldShowWhatsNew("1.0.8", "1.0.7", EnglishStrings.whatsNewBody("1.0.8") != null))
         assertFalse(shouldShowWhatsNew("1.0.8", "1.0.8", true))
         assertFalse(shouldShowWhatsNew("1.0.9", "1.0.8", EnglishStrings.whatsNewBody("1.0.9") != null))

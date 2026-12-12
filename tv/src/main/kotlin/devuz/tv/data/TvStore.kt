@@ -21,6 +21,7 @@ data class TvSettings(
     val dnsOverHttps: Boolean = true,
     val fragmentTls: Boolean = true,
     val prefer1080pOnPhone: Boolean = true,
+    val defaultQuality: String = "",
     val recentSearches: List<String> = emptyList(),
     val watchPartyNickname: String = "",
     val watchPartyServerUrl: String = DEFAULT_WATCH_PARTY_SERVER,
@@ -69,6 +70,7 @@ data class TvStateFile(
 )
 
 class TvStore(private val rootDir: File) {
+    val cacheRoot: File = File(rootDir, "cache")
     private val file = File(rootDir, "tv_state.json")
     private val mapper = jacksonObjectMapper().enable(SerializationFeature.INDENT_OUTPUT)
 

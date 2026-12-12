@@ -11,8 +11,8 @@ import java.nio.file.attribute.PosixFilePermissions
 
 /** Kullanıcı ayarları; `settings.json` dosyasında saklanır. */
 data class AppSettings(
-    /** Arayüz dili: "system" (sistem dili), "tr" ya da "en". */
-    val language: String = "system",
+    /** Arayüz dili (tek dil: "en"). */
+    val language: String = "en",
     val fragmentTls: Boolean = true,
     /** DohProvider adı ya da "NONE" (sistem DNS'i). */
     val doh: String = DohProvider.CLOUDFLARE.name,
@@ -20,7 +20,7 @@ data class AppSettings(
     val mpvPath: String = "",
     val browserPath: String = "",
     val solveCloudflare: Boolean = true,
-    val subtitleLang: String = "tr",
+    val subtitleLang: String = "en",
     val audioLang: String = "",
     val autoPlayBest: Boolean = true,
     /** Bir bölüm sonuna kadar izlenince dizinin sıradaki bölümü kendiliğinden açılır. */

@@ -19,32 +19,34 @@ class MpvUiTest {
 
     @Test
     fun `ui adds config dir and disables the stock osc`() {
-        val ui = PlayerUi("C:/Seyir/resources/mpv-ui", "tr")
+        val ui = PlayerUi("C:/Seyir/resources/mpv-ui", "en")
         val args = MpvArgs.build(request.copy(ui = ui), "p")
         assertTrue("--config-dir=C:/Seyir/resources/mpv-ui" in args)
         assertTrue("--osc=no" in args)
         assertTrue("--osd-bar=no" in args)
-        assertTrue("--script-opts-append=uosc-languages=tr,seyir-lang=tr" in args)
+        assertTrue("--script-opts-append=uosc-languages=en" in args)
+        assertTrue("--script-opts-append=seyir-lang=en" in args)
         // Ek seçenekler arayüz seçeneklerinden sonra gelir (ezebilir); adres her zaman sonda
         assertTrue(args.indexOf("--volume=50") > args.indexOf("--osc=no"))
         assertEquals(listOf("--", request.url), args.takeLast(2))
     }
 
     @Test
-    fun `language is passed to uosc and the script`() {
+    fun `language always resolves to english in separate script-opt flags`() {
         val en = MpvArgs.uiArgs(PlayerUi("d", "en"))
-        assertTrue("--script-opts-append=uosc-languages=en,seyir-lang=en" in en)
-        // Bilinmeyen dil Türkçeye düşer
-        val other = MpvArgs.uiArgs(PlayerUi("d", "de"))
-        assertTrue("--script-opts-append=uosc-languages=tr,seyir-lang=tr" in other)
+        assertTrue("--script-opts-append=uosc-languages=en" in en)
+        assertTrue("--script-opts-append=seyir-lang=en" in en)
+        val other = MpvArgs.uiArgs(PlayerUi("d", "tr"))
+        assertTrue("--script-opts-append=uosc-languages=en" in other)
+        assertTrue("--script-opts-append=seyir-lang=en" in other)
     }
 
     @Test
-    fun `thumbnail mpv path is passed unless it would break the option list`() {
-        val ok = MpvUi.scriptOpts(PlayerUi("d", "tr", "/usr/local/bin/mpv"))
-        assertTrue(ok.endsWith(",thumbfast-mpv_path=/usr/local/bin/mpv"))
-        val comma = MpvUi.scriptOpts(PlayerUi("d", "tr", "/opt/a,b/mpv"))
-        assertFalse(comma.contains("thumbfast-mpv_path"))
+    fun `thumbnail mpv path is passed as separate opt unless it contains commas`() {
+        val ok = MpvUi.scriptOptArgs(PlayerUi("d", "en", "/usr/local/bin/mpv"))
+        assertTrue("--script-opts-append=thumbfast-mpv_path=/usr/local/bin/mpv" in ok)
+        val comma = MpvUi.scriptOptArgs(PlayerUi("d", "en", "/opt/a,b/mpv"))
+        assertFalse(comma.any { it.contains("thumbfast-mpv_path") })
     }
 
     @Test

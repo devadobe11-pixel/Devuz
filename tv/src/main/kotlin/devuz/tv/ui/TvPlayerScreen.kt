@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,6 +48,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -86,6 +88,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -139,9 +142,11 @@ import devuz.tv.TvPlaybackSession
 import devuz.tv.TvViewModel
 import devuz.tv.runtime.PlayerSyncSnapshot
 import kotlinx.coroutines.delay
+import seyir.core.hls.QualityTarget
 import seyir.core.nextAfter
 import seyir.shared.WatchPartyChatMessage
 import seyir.shared.WatchPartyReaction
+import seyir.shared.linkBadge
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -154,6 +159,35 @@ private data class TrackOption(
     val trackIndex: Int,
     val selected: Boolean,
 )
+
+internal data class VideoQualityOption(
+    val label: String,
+    val height: Int,
+    val group: TrackGroup,
+    val trackIndex: Int,
+    val selected: Boolean,
+)
+
+internal data class VideoQualityCandidate<T>(
+    val height: Int,
+    val bitrate: Int,
+    val selected: Boolean,
+    val payload: T,
+)
+
+internal fun <T> rankVideoQualityCandidates(candidates: List<VideoQualityCandidate<T>>): List<VideoQualityCandidate<T>> {
+    val bestByHeight = linkedMapOf<Int, VideoQualityCandidate<T>>()
+    for (candidate in candidates) {
+        if (candidate.height <= 0) continue
+        val cur = bestByHeight[candidate.height]
+        if (cur == null || (candidate.selected && !cur.selected) || (candidate.selected == cur.selected && candidate.bitrate > cur.bitrate)) {
+            bestByHeight[candidate.height] = candidate
+        }
+    }
+    return bestByHeight.values.sortedByDescending { it.height }
+}
+
+internal fun videoHeightLabel(height: Int): String = if (height >= 2160) "4K" else "${height}p"
 
 @OptIn(UnstableApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -180,7 +214,9 @@ fun TvPlayerScreen(
     var embeddedSubKey by remember(session) { mutableStateOf<Pair<TrackGroup, Int>?>(null) }
     var tracksSnapshot by remember(session) { mutableStateOf(Tracks.EMPTY) }
     var showOverlay by remember { mutableStateOf(true) }
-    var activeMenu by remember { mutableStateOf<String?>(null) } // "sources" | "subs" | "audio" | null
+    var activeMenu by remember { mutableStateOf<String?>(null) } // "sources" | "quality" | "subs" | "audio" | null
+    var selectedVideoHeight by remember(session) { mutableStateOf<Int?>(null) }
+    var focusTargetAfterReveal by remember { mutableStateOf("play") } // "play" | "seek"
     var forceLandscape by remember { mutableStateOf(!isTv) }
     var positionMs by remember(session) { mutableLongStateOf(session.resumeMs) }
     var durationMs by remember(session) { mutableLongStateOf(0L) }
@@ -207,6 +243,7 @@ fun TvPlayerScreen(
     val latestPositionMs by rememberUpdatedState(positionMs)
     val latestDurationMs by rememberUpdatedState(durationMs)
     val playBtnFocus = remember { FocusRequester() }
+    val seekBarFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
 
     val currentLink = session.links[linkIndex.coerceIn(0, session.links.lastIndex)]
@@ -358,6 +395,24 @@ fun TvPlayerScreen(
         }
     }
 
+    LaunchedEffect(session, linkIndex) {
+        selectedVideoHeight = null
+        val target = vm.effectiveQualityPreference().target
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .clearVideoSizeConstraints()
+            .setForceLowestBitrate(false)
+            .apply {
+                when (target) {
+                    QualityTarget.Highest -> Unit
+                    QualityTarget.Lowest -> setForceLowestBitrate(true)
+                    is QualityTarget.MaxHeight -> setMaxVideoSize(Int.MAX_VALUE, target.height)
+                }
+            }
+            .build()
+    }
+
     LaunchedEffect(session, linkIndex, extSubIndex) {
         isBuffering = true
         val link = session.links[linkIndex.coerceIn(0, session.links.lastIndex)]
@@ -475,10 +530,14 @@ fun TvPlayerScreen(
         }
     }
 
-    LaunchedEffect(showOverlay, isTv) {
-        if (!isTv) return@LaunchedEffect
-        if (showOverlay) runCatching { playBtnFocus.requestFocus() }
-        else runCatching { overlayFocus.requestFocus() }
+    LaunchedEffect(showOverlay, party.chatOpen, isTv) {
+        if (!isTv || party.chatOpen) return@LaunchedEffect
+        if (showOverlay) {
+            val target = if (focusTargetAfterReveal == "seek" && !party.isParticipant) seekBarFocus else playBtnFocus
+            runCatching { target.requestFocus() }
+        } else {
+            runCatching { overlayFocus.requestFocus() }
+        }
     }
 
     BackHandler {
@@ -491,6 +550,16 @@ fun TvPlayerScreen(
     }
 
     val audioOptions = remember(tracksSnapshot) { extractTrackOptions(tracksSnapshot, C.TRACK_TYPE_AUDIO, "Audio") }
+    val videoOptions = remember(tracksSnapshot) { extractVideoQualityOptions(tracksSnapshot) }
+    val currentQualityLabel = remember(selectedVideoHeight, videoOptions, currentLink) {
+        val selH = selectedVideoHeight
+        when {
+            selH != null -> if (selH >= 2160) "4K" else "${selH}p"
+            videoOptions.size > 1 -> videoOptions.firstOrNull { it.selected }?.let { "Auto (${it.label})" } ?: "Auto"
+            videoOptions.size == 1 -> videoOptions.first().label
+            else -> linkBadge(currentLink) ?: "Auto"
+        }
+    }
     val embeddedTextOptions = remember(tracksSnapshot, session.subtitles) {
         extractTrackOptions(tracksSnapshot, C.TRACK_TYPE_TEXT, "Sub")
             .filter { opt -> session.subtitles.none { it.lang == opt.label } }
@@ -591,49 +660,60 @@ fun TvPlayerScreen(
             } else {
                 m
                     .focusRequester(overlayFocus)
-                    .focusable()
+                    .focusable(enabled = isTv && !showOverlay && !party.chatOpen)
                     .onPreviewKeyEvent { ev ->
-                        if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        if (ev.type != KeyEventType.KeyDown || party.chatOpen) return@onPreviewKeyEvent false
                         if (showOverlay) interactionTick += 1
                         when (ev.nativeKeyEvent.keyCode) {
                             AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                                 if (!party.isParticipant) {
                                     if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                                 }
+                                focusTargetAfterReveal = "play"
                                 showOverlay = true
                                 interactionTick += 1
                                 true
                             }
                             AndroidKeyEvent.KEYCODE_MEDIA_PLAY -> {
                                 if (!party.isParticipant) exoPlayer.play()
+                                focusTargetAfterReveal = "play"
                                 showOverlay = true
                                 interactionTick += 1
                                 true
                             }
                             AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> {
                                 if (!party.isParticipant) exoPlayer.pause()
+                                focusTargetAfterReveal = "play"
                                 showOverlay = true
                                 interactionTick += 1
                                 true
                             }
                             AndroidKeyEvent.KEYCODE_MEDIA_REWIND -> {
-                                if (!party.isParticipant) seekByMs(-10_000L)
+                                if (!party.isParticipant) seekByMs(if (ev.nativeKeyEvent.repeatCount >= 4) -30_000L else -10_000L)
+                                focusTargetAfterReveal = "seek"
                                 showOverlay = true
+                                interactionTick += 1
                                 true
                             }
                             AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                                if (!party.isParticipant) seekByMs(10_000L)
+                                if (!party.isParticipant) seekByMs(if (ev.nativeKeyEvent.repeatCount >= 4) 30_000L else 10_000L)
+                                focusTargetAfterReveal = "seek"
                                 showOverlay = true
+                                interactionTick += 1
                                 true
                             }
                             AndroidKeyEvent.KEYCODE_DPAD_LEFT -> if (!showOverlay && !party.isParticipant) {
                                 seekByMs(-10_000L)
+                                focusTargetAfterReveal = "seek"
                                 showOverlay = true
+                                interactionTick += 1
                                 true
                             } else false
                             AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> if (!showOverlay && !party.isParticipant) {
                                 seekByMs(10_000L)
+                                focusTargetAfterReveal = "seek"
                                 showOverlay = true
+                                interactionTick += 1
                                 true
                             } else false
                             AndroidKeyEvent.KEYCODE_DPAD_CENTER,
@@ -641,13 +721,17 @@ fun TvPlayerScreen(
                                 if (!party.isParticipant) {
                                     if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                                 }
+                                focusTargetAfterReveal = "play"
                                 showOverlay = true
+                                interactionTick += 1
                                 true
                             } else false
                             AndroidKeyEvent.KEYCODE_DPAD_UP,
                             AndroidKeyEvent.KEYCODE_DPAD_DOWN,
                             AndroidKeyEvent.KEYCODE_MENU -> if (!showOverlay) {
+                                focusTargetAfterReveal = "play"
                                 showOverlay = true
+                                interactionTick += 1
                                 true
                             } else false
                             else -> false
@@ -853,7 +937,50 @@ fun TvPlayerScreen(
                                 Text("Stream Sources", color = TvColors.TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                                     itemsIndexed(session.links) { idx, item ->
-                                        FilterChipPill(item.name, selected = idx == linkIndex, onClick = { linkIndex = idx; activeMenu = null })
+                                        val badge = linkBadge(item)?.takeUnless { item.name.contains(it, ignoreCase = true) }
+                                        val sourceLabel = listOfNotNull(item.name.takeIf { it.isNotBlank() } ?: "Source ${idx + 1}", badge).joinToString(" · ")
+                                        FilterChipPill(sourceLabel, selected = idx == linkIndex, onClick = {
+                                            interactionTick += 1
+                                            linkIndex = idx
+                                            activeMenu = null
+                                        })
+                                    }
+                                }
+                            }
+                            "quality" -> {
+                                Text("Resolution", color = TvColors.TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+                                    item {
+                                        FilterChipPill("Auto", selected = selectedVideoHeight == null, onClick = {
+                                            interactionTick += 1
+                                            selectedVideoHeight = null
+                                            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+                                                .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                                                .clearVideoSizeConstraints()
+                                                .setForceLowestBitrate(false)
+                                                .build()
+                                            activeMenu = null
+                                        })
+                                    }
+                                    items(videoOptions) { opt ->
+                                        FilterChipPill(opt.label, selected = selectedVideoHeight == opt.height, onClick = {
+                                            interactionTick += 1
+                                            selectedVideoHeight = opt.height
+                                            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+                                                .clearVideoSizeConstraints()
+                                                .setForceLowestBitrate(false)
+                                                .setOverrideForType(TrackSelectionOverride(opt.group, opt.trackIndex))
+                                                .build()
+                                            activeMenu = null
+                                        })
+                                    }
+                                    if (session.links.size > 1) {
+                                        item {
+                                            FilterChipPill("Switch Source (${linkIndex + 1}/${session.links.size})", selected = false, onClick = {
+                                                interactionTick += 1
+                                                activeMenu = "sources"
+                                            })
+                                        }
                                     }
                                 }
                             }
@@ -918,6 +1045,16 @@ fun TvPlayerScreen(
                                     scrubbing = false
                                 },
                             )
+                        } else if (isTv && !party.isParticipant) {
+                            TvFocusableSeekBar(
+                                fraction = pct,
+                                focusRequester = seekBarFocus,
+                                onStepSeek = { deltaMs -> seekByMs(deltaMs) },
+                                onTogglePlay = {
+                                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                    interactionTick += 1
+                                },
+                            )
                         } else {
                             Box(modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(TvColors.Outline)) {
                                 Box(modifier = Modifier.fillMaxWidth(pct).height(4.dp).background(TvColors.Accent))
@@ -938,42 +1075,71 @@ fun TvPlayerScreen(
                             if (party.isParticipant) Text("Synced to host", color = TvColors.AccentHover, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
 
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val playerBarItems: @Composable () -> Unit = {
                             if (isTv && !party.isParticipant) {
                                 TvFocusButton(
-                                    onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
+                                    onClick = {
+                                        interactionTick += 1
+                                        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                    },
                                     accent = true,
                                     modifier = Modifier.focusRequester(playBtnFocus),
                                 ) { Text(if (isPlaying) "Pause" else "Play") }
-                                TvFocusButton(onClick = { seekByMs(-10_000L) }) { Text("-10s") }
-                                TvFocusButton(onClick = { seekByMs(10_000L) }) { Text("+10s") }
                             }
+                            FilterChipPill(
+                                label = "Res: $currentQualityLabel",
+                                selected = activeMenu == "quality",
+                                onClick = {
+                                    interactionTick += 1
+                                    if (videoOptions.size > 1) {
+                                        activeMenu = if (activeMenu == "quality") null else "quality"
+                                    } else {
+                                        playerNotice = if (session.links.size > 1) {
+                                            "Only $currentQualityLabel in this link — open Source to switch"
+                                        } else {
+                                            "Stream provides $currentQualityLabel only"
+                                        }
+                                    }
+                                },
+                            )
                             if (session.links.size > 1) {
                                 FilterChipPill(
                                     label = "Source (${linkIndex + 1}/${session.links.size})",
                                     selected = activeMenu == "sources",
-                                    onClick = { activeMenu = if (activeMenu == "sources") null else "sources" },
+                                    onClick = {
+                                        interactionTick += 1
+                                        activeMenu = if (activeMenu == "sources") null else "sources"
+                                    },
                                 )
                             }
                             if (session.subtitles.isNotEmpty() || embeddedTextOptions.isNotEmpty()) {
                                 FilterChipPill(
                                     label = "Subtitles",
                                     selected = activeMenu == "subs",
-                                    onClick = { activeMenu = if (activeMenu == "subs") null else "subs" },
+                                    onClick = {
+                                        interactionTick += 1
+                                        activeMenu = if (activeMenu == "subs") null else "subs"
+                                    },
                                 )
                             }
                             if (audioOptions.size > 1) {
                                 FilterChipPill(
                                     label = "Audio",
                                     selected = activeMenu == "audio",
-                                    onClick = { activeMenu = if (activeMenu == "audio") null else "audio" },
+                                    onClick = {
+                                        interactionTick += 1
+                                        activeMenu = if (activeMenu == "audio") null else "audio"
+                                    },
                                 )
                             }
                             val playlist = vm.currentPlaylist.ifEmpty { session.allItems }
                             if (!party.isParticipant && playlist.nextAfter(session.playable) != null) {
                                 val loadingNext = vm.loadingPlayData != null
                                 TvFocusButton(
-                                    onClick = onNextEpisode,
+                                    onClick = {
+                                        interactionTick += 1
+                                        onNextEpisode()
+                                    },
                                     enabled = !loadingNext,
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
                                 ) {
@@ -1002,6 +1168,19 @@ fun TvPlayerScreen(
                                 ) { Text("Exit") }
                             }
                         }
+
+                        if (isTv) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) { playerBarItems() }
+                        } else {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) { playerBarItems() }
+                        }
                     }
                 }
             }
@@ -1009,6 +1188,79 @@ fun TvPlayerScreen(
             if (party.active && party.chatOpen) {
                 PlayerWatchPartyDrawer(vm = vm, modifier = Modifier.align(Alignment.CenterEnd))
             }
+        }
+    }
+}
+
+@Composable
+private fun TvFocusableSeekBar(
+    fraction: Float,
+    focusRequester: FocusRequester,
+    onStepSeek: (deltaMs: Long) -> Unit,
+    onTogglePlay: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .focusRequester(focusRequester)
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .onPreviewKeyEvent { ev ->
+                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (ev.nativeKeyEvent.keyCode) {
+                    AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
+                        onStepSeek(if (ev.nativeKeyEvent.repeatCount >= 4) -30_000L else -10_000L)
+                        true
+                    }
+                    AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        onStepSeek(if (ev.nativeKeyEvent.repeatCount >= 4) 30_000L else 10_000L)
+                        true
+                    }
+                    AndroidKeyEvent.KEYCODE_DPAD_CENTER,
+                    AndroidKeyEvent.KEYCODE_ENTER -> {
+                        onTogglePlay()
+                        true
+                    }
+                    else -> false
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val barWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
+        val trackHeight = if (focused) 7.dp else 4.dp
+        val thumbSize = if (focused) 16.dp else 10.dp
+        val thumbPx = with(LocalDensity.current) { thumbSize.toPx() }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(trackHeight)
+                .clip(RoundedCornerShape(4.dp))
+                .background(if (focused) Color(0x88FFFFFF) else TvColors.Outline),
+        ) {
+            Box(modifier = Modifier.fillMaxWidth(fraction).height(trackHeight).background(TvColors.Accent))
+        }
+        val thumbX = (fraction * (barWidthPx - thumbPx).coerceAtLeast(0f)).roundToInt()
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(thumbX, 0) }
+                .size(thumbSize)
+                .clip(CircleShape)
+                .background(if (focused) TvColors.Text else TvColors.Accent),
+        )
+        if (focused) {
+            Text(
+                "◀ -10s  ·  Hold to scrub  ·  +10s ▶",
+                color = TvColors.TextSecondary,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset { IntOffset(0, -18) }
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xCC111116))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
         }
     }
 }
@@ -1112,7 +1364,7 @@ private fun CircleOverlayBtn(
 
 private fun extractTrackOptions(tracks: Tracks, type: Int, fallbackPrefix: String): List<TrackOption> {
     val result = mutableListOf<TrackOption>()
-    tracks.groups.filter { it.type == type }.forEachIndexed { gIdx, group ->
+    tracks.groups.filter { it.type == type }.forEachIndexed { _, group ->
         for (i in 0 until group.length) {
             if (!group.isTrackSupported(i)) continue
             val fmt = group.getTrackFormat(i)
@@ -1129,6 +1381,33 @@ private fun extractTrackOptions(tracks: Tracks, type: Int, fallbackPrefix: Strin
         }
     }
     return result
+}
+
+internal fun extractVideoQualityOptions(tracks: Tracks): List<VideoQualityOption> {
+    val raw = mutableListOf<VideoQualityCandidate<Pair<TrackGroup, Int>>>()
+    for (group in tracks.groups) {
+        if (group.type != C.TRACK_TYPE_VIDEO) continue
+        for (i in 0 until group.length) {
+            if (!group.isTrackSupported(i)) continue
+            val fmt = group.getTrackFormat(i)
+            if (fmt.height <= 0) continue
+            raw += VideoQualityCandidate(
+                height = fmt.height,
+                bitrate = fmt.bitrate.coerceAtLeast(0),
+                selected = group.isTrackSelected(i),
+                payload = group.mediaTrackGroup to i,
+            )
+        }
+    }
+    return rankVideoQualityCandidates(raw).map { best ->
+        VideoQualityOption(
+            label = videoHeightLabel(best.height),
+            height = best.height,
+            group = best.payload.first,
+            trackIndex = best.payload.second,
+            selected = best.selected,
+        )
+    }
 }
 
 @Composable

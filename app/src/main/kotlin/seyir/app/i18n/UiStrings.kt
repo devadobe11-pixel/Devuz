@@ -3,9 +3,7 @@ package seyir.app.i18n
 import java.util.Locale
 
 /**
- * Arayüzdeki bütün kullanıcı metinleri. Her dil bu sınıfın bir nesnesidir ([TurkishStrings],
- * [EnglishStrings]); yeni bir metin eklerken üç dosyaya da aynı adla eklenir. Sayı alan metinler
- * işlev olarak tanımlanır, böylece çoğul eki dile göre seçilir.
+ * Arayüzdeki bütün kullanıcı metinleri ([EnglishStrings]).
  */
 abstract class UiStrings {
     /** Sayı ve tarih biçimleri için dilin yerel ayarı. */
@@ -104,6 +102,7 @@ abstract class UiStrings {
     abstract val typeMovie: String
     abstract val typeSeries: String
     abstract val typeAnime: String
+    abstract val typeComedy: String
     abstract val typeCartoon: String
     abstract val typeDocumentary: String
     abstract val typeAsianDrama: String
@@ -167,6 +166,35 @@ abstract class UiStrings {
     abstract val chooseProvider: String
     abstract fun requestTimedOut(seconds: Int): String
     abstract val all: String
+    abstract val allGenres: String
+    abstract val allRatings: String
+    abstract val sortRelevance: String
+    abstract val sortRating: String
+    abstract val sortYearDesc: String
+    abstract val sortYearAsc: String
+    abstract val fetchingRatings: String
+    abstract val resetFilters: String
+    abstract val noFilteredResults: String
+    abstract val discoverSubtitle: String
+    abstract val discoverLoading: String
+    abstract val loadMore: String
+    abstract val filtersLabel: String
+    abstract fun filtersCount(n: Int): String
+    abstract val filterProviders: String
+    abstract val filterRating: String
+    abstract val filterGenre: String
+    abstract val filterSort: String
+    abstract val done: String
+    abstract val findingStreams: String
+    abstract val noStreamsMatched: String
+    abstract val searchAllProvidersHint: String
+    abstract val unratedFallbackNote: String
+    abstract val chooseProviderTooltip: String
+    abstract val playerProviders: String
+    abstract fun providerSwitched(name: String): String
+    abstract val findingProvidersNote: String
+    abstract val singleResolutionHint: String
+    abstract val camOnlyNotice: String
 
     // ---- İndirilenler ekranı ----
     abstract fun downloadsRunning(n: Int): String
@@ -265,12 +293,6 @@ abstract class UiStrings {
     // ---- Ayarlar ekranı ----
     abstract val saved: String
     abstract val save: String
-    abstract val sectionGeneral: String
-    abstract val languageTitle: String
-    abstract val languageHint: String
-    abstract val languageSystem: String
-    abstract val languageTurkish: String
-    abstract val languageEnglish: String
     abstract val sectionNetwork: String
     abstract val fragmentTitle: String
     abstract val fragmentHint: String

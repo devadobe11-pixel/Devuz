@@ -241,8 +241,7 @@ object MpvArgs {
         "--osc=no",
         "--osd-bar=no",
         "--osd-font=Inter",
-        "--script-opts-append=" + MpvUi.scriptOpts(ui),
-    )
+    ) + MpvUi.scriptOptArgs(ui)
 
     /**
      * Gömülü oynatma seçenekleri ([PlayRequest.embed]): mpv [windowId] penceresinin içine çizer. Fare ve klavye

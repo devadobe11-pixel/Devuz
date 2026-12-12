@@ -1,13 +1,16 @@
 package devuz.tv
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.lagradost.cloudstream3.HomePageList
 import com.lagradost.cloudstream3.LoadResponse
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.MainPageRequest
+import com.lagradost.cloudstream3.MovieLoadResponse
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.utils.ExtractorLink
@@ -27,22 +30,56 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import seyir.core.AppRelease
 import seyir.core.Playable
 import seyir.core.EpisodeLabels
 import seyir.core.nextAfter
 import seyir.core.playables
+import seyir.core.withHardTimeout
+import seyir.core.hls.QualityPreference
+import seyir.core.hls.QualityTarget
+import seyir.shared.CandidateQualityProfile
+import seyir.shared.CinemetaCatalogClient
+import seyir.shared.DiscoverEntry
+import seyir.shared.DiscoverMatching
+import seyir.shared.MediaTypeFilter
 import seyir.shared.PluginRepository
+import seyir.shared.RatingFilter
 import seyir.shared.RepositoryPlugin
+import seyir.shared.SearchSort
+import seyir.shared.TitleMeta
 import seyir.shared.WatchPartyMedia
 import seyir.shared.WatchPartyProtocol
+import seyir.shared.discoverCandidateComparator
+import seyir.shared.discoverKey
+import seyir.shared.filterAndSortDiscover
+import seyir.shared.isCamLink
+import seyir.shared.isCamSearchResponse
+import seyir.shared.kindsFor
+import seyir.shared.lookupMeta
+import seyir.shared.matchesGenre
+import seyir.shared.metaKeyFor
+import seyir.shared.orderedLinks
+import seyir.shared.peekM3u8Heights
+import seyir.shared.qualityOf
+import seyir.shared.releaseYearOrNull
+import seyir.shared.searchQualityRank
+import seyir.shared.titleMetaKeyFor
 import java.io.File
+import kotlin.coroutines.coroutineContext
 
 enum class TvNavTab(val label: String) {
     Home("Home"),
@@ -60,6 +97,8 @@ sealed interface TvScreen {
 }
 
 data class TvSearchGroup(val provider: String, val items: List<SearchResponse>)
+
+data class TvDiscoverHit(val provider: String, val item: SearchResponse, val matchRank: Int)
 
 data class TvDetailLoaded(val response: LoadResponse, val items: List<Playable>)
 
@@ -98,7 +137,31 @@ class TvViewModel(
 
     var searchQuery by mutableStateOf("")
     var searching by mutableStateOf(false)
+    var searchPending by mutableIntStateOf(0)
+    var searchRevision by mutableIntStateOf(0)
     val searchGroups = mutableStateListOf<TvSearchGroup>()
+    var searchTypeFilter by mutableStateOf(MediaTypeFilter.All)
+    var searchGenreFilter by mutableStateOf<String?>(null)
+    var searchComedyPreset by mutableStateOf(false)
+    var searchRatingFilter by mutableStateOf(RatingFilter.All)
+    var searchSort by mutableStateOf(SearchSort.Relevance)
+    var searchProviderFilter by mutableStateOf<Set<String>?>(null)
+    val searchMeta = mutableStateMapOf<String, TitleMeta>()
+    var searchMetaLoading by mutableStateOf(false)
+    var searchMetaRevision by mutableIntStateOf(0)
+
+    val discoverEntries = mutableStateListOf<DiscoverEntry>()
+    var discoverLoading by mutableStateOf(false)
+    var discoverLoadingMore by mutableStateOf(false)
+    var discoverHasMore by mutableStateOf(false)
+    private var discoverPage = 1
+
+    var pickedDiscover by mutableStateOf<DiscoverEntry?>(null)
+    val discoverHits = mutableStateListOf<TvDiscoverHit>()
+    var discoverHitsLoading by mutableStateOf(false)
+    var discoverHitsPending by mutableIntStateOf(0)
+    var discoverCamOnly by mutableStateOf(false)
+    var activeDiscoverTarget by mutableStateOf<DiscoverEntry?>(null)
 
     var detailLoading by mutableStateOf(false)
     var detailError by mutableStateOf<String?>(null)
@@ -179,7 +242,18 @@ class TvViewModel(
         },
     )
 
+    private val cinemeta by lazy {
+        CinemetaCatalogClient(http = { runtime.okHttp }, cacheDir = File(store.cacheRoot, "cinemeta"))
+    }
     private var searchJob: Job? = null
+    private var metaJob: Job? = null
+    private var discoverJob: Job? = null
+    private var discoverHitsJob: Job? = null
+    private var discoverPlayJob: Job? = null
+    private var searchGeneration = 0
+    private var discoverGeneration = 0
+    private var discoverHitsGeneration = 0
+    private var discoverPlayGeneration = 0
     private var homeJob: Job? = null
     private var playJob: Job? = null
     private var prefetchJob: Job? = null
@@ -192,12 +266,13 @@ class TvViewModel(
         scope.launch {
             withContext(Dispatchers.IO) { runtime.loadAllInstalled() }
             refreshProvidersState()
+            refreshDiscover()
             if (storeState.settings.repositories.isNotEmpty()) refreshRepositories(quiet = true)
             if (storeState.settings.shareAnonymousUsage) {
-                TvUsagePing.send(storeState.settings.installId, updateService.currentVersion, runtime.okHttp, isTvDevice)
+                launch { TvUsagePing.send(storeState.settings.installId, updateService.currentVersion, runtime.okHttp, isTvDevice) }
             }
             if (storeState.settings.checkAppUpdates) {
-                availableUpdate = updateService.checkLatest()
+                launch { availableUpdate = runCatching { updateService.checkLatest() }.getOrNull() }
             }
         }
     }
@@ -255,42 +330,524 @@ class TvViewModel(
         }
     }
 
+    fun selectSearchType(type: MediaTypeFilter) {
+        if (searchTypeFilter == type && !searchComedyPreset) return
+        searchTypeFilter = type
+        if (searchComedyPreset) {
+            searchComedyPreset = false
+            searchGenreFilter = null
+        }
+        refreshSearchOrDiscover()
+    }
+
+    fun selectComedyPreset() {
+        val next = !searchComedyPreset
+        searchComedyPreset = next
+        searchTypeFilter = MediaTypeFilter.All
+        searchGenreFilter = if (next) "Comedy" else null
+        refreshSearchOrDiscover()
+    }
+
+    fun applySearchGenre(genre: String?) {
+        searchComedyPreset = false
+        searchGenreFilter = genre
+        refreshSearchOrDiscover()
+    }
+
+    fun applySearchRating(rating: RatingFilter) {
+        searchRatingFilter = rating
+        refreshSearchOrDiscover()
+    }
+
+    fun applySearchSort(sort: SearchSort) {
+        searchSort = sort
+        refreshSearchOrDiscover()
+    }
+
+    fun toggleSearchProvider(providerName: String?) {
+        searchProviderFilter = if (providerName == null) {
+            null
+        } else {
+            val cur = searchProviderFilter
+            when {
+                cur == null -> setOf(providerName)
+                providerName in cur -> (cur - providerName).ifEmpty { null }
+                else -> cur + providerName
+            }
+        }
+        if (searchQuery.isNotBlank()) runSearch(searchQuery)
+    }
+
+    fun resetSearchFilters() {
+        searchTypeFilter = MediaTypeFilter.All
+        searchComedyPreset = false
+        searchGenreFilter = null
+        searchRatingFilter = RatingFilter.All
+        searchSort = SearchSort.Relevance
+        searchProviderFilter = null
+        refreshSearchOrDiscover()
+    }
+
+    private fun refreshSearchOrDiscover() {
+        if (searchQuery.isBlank()) {
+            refreshDiscover()
+        } else {
+            if (searchRatingFilter != RatingFilter.All || searchGenreFilter != null || searchSort == SearchSort.RatingDesc) {
+                enrichSearchMetadata(searchGeneration)
+            }
+            searchRevision++
+        }
+    }
+
+    fun refreshDiscover() {
+        if (searchQuery.isNotBlank()) return
+        discoverJob?.cancel()
+        val generation = ++discoverGeneration
+        val typeFilter = searchTypeFilter
+        val genreFilter = searchGenreFilter
+        val ratingFilter = searchRatingFilter
+        val sort = searchSort
+        discoverPage = 1
+        discoverHasMore = false
+        discoverLoading = true
+        discoverLoadingMore = false
+        discoverJob = scope.launch {
+            val entries = runCatching { cinemeta.discoverFiltered(typeFilter, genreFilter, ratingFilter, sort, 1) }.getOrDefault(emptyList())
+            if (generation != discoverGeneration || searchQuery.isNotBlank()) return@launch
+            discoverEntries.clear()
+            discoverEntries.addAll(entries)
+            discoverLoading = false
+            discoverHasMore = entries.isNotEmpty()
+        }
+    }
+
+    fun loadMoreDiscover() {
+        if (searchQuery.isNotBlank() || discoverLoading || discoverLoadingMore || !discoverHasMore) return
+        val generation = discoverGeneration
+        val nextPage = discoverPage + 1
+        val typeFilter = searchTypeFilter
+        val genreFilter = searchGenreFilter
+        val ratingFilter = searchRatingFilter
+        val sort = searchSort
+        discoverLoadingMore = true
+        discoverJob = scope.launch {
+            val entries = runCatching { cinemeta.discoverFiltered(typeFilter, genreFilter, ratingFilter, sort, nextPage) }.getOrDefault(emptyList())
+            if (generation != discoverGeneration || searchQuery.isNotBlank()) return@launch
+            val existing = discoverEntries.mapTo(HashSet(), ::discoverKey)
+            discoverEntries.addAll(entries.filter { existing.add(discoverKey(it)) })
+            discoverPage = nextPage
+            discoverHasMore = entries.isNotEmpty() && nextPage < 6
+            discoverLoadingMore = false
+        }
+    }
+
     fun runSearch(query: String) {
         val q = query.trim()
         searchQuery = q
+        searchJob?.cancel()
+        metaJob?.cancel()
+        val generation = ++searchGeneration
         if (q.isEmpty()) {
+            searching = false
+            searchPending = 0
             searchGroups.clear()
+            searchRevision++
+            refreshDiscover()
             return
         }
         updateStore { cur ->
             val updated = (listOf(q) + cur.settings.recentSearches.filterNot { it.equals(q, ignoreCase = true) }).take(6)
             cur.copy(settings = cur.settings.copy(recentSearches = updated))
         }
-        searchJob?.cancel()
-        searching = true
+        val filter = searchProviderFilter
+        val apis = enabledApis.filter { (filter == null || it.name in filter) && searchTypeFilter.matchesProvider(it) }
+        searching = apis.isNotEmpty()
+        searchPending = apis.size
         searchGroups.clear()
-        val apis = enabledApis.toList()
+        searchRevision++
+        if (apis.isEmpty()) return
         searchJob = scope.launch {
+            val gate = Semaphore(10)
             coroutineScope {
-                apis.map { api ->
-                    async(Dispatchers.IO) {
-                        val items = runCatching { api.search(q, 1)?.items.orEmpty() }.getOrDefault(emptyList())
-                        if (items.isNotEmpty()) api.name to items else null
+                for (api in apis) {
+                    launch {
+                        val items = runCatching {
+                            gate.withPermit {
+                                withHardTimeout(scope, SEARCH_TIMEOUT_MS) { api.search(q, 1)?.items.orEmpty() }
+                            }
+                        }.onFailure { err ->
+                            if (err is CancellationException && err !is TimeoutCancellationException) coroutineContext.ensureActive()
+                        }.getOrDefault(emptyList())
+                        if (generation != searchGeneration) return@launch
+                        if (items.isNotEmpty()) {
+                            searchGroups.add(TvSearchGroup(api.name, items))
+                            searchRevision++
+                            if (searchRatingFilter != RatingFilter.All || searchGenreFilter != null || searchSort == SearchSort.RatingDesc) {
+                                enrichSearchMetadata(generation)
+                            }
+                        }
+                        searchPending = (searchPending - 1).coerceAtLeast(0)
                     }
-                }.forEach { deferred ->
-                    val hit = deferred.await()
-                    if (hit != null) searchGroups.add(TvSearchGroup(hit.first, hit.second))
                 }
             }
-            searching = false
+            if (generation == searchGeneration) {
+                searching = false
+                searchPending = 0
+                enrichSearchMetadata(generation)
+            }
         }
     }
 
     fun clearSearch() {
         searchJob?.cancel()
+        metaJob?.cancel()
+        searchGeneration++
         searching = false
+        searchPending = 0
         searchQuery = ""
         searchGroups.clear()
+        searchRevision++
+        refreshDiscover()
+    }
+
+    private fun enrichSearchMetadata(expectedGeneration: Int) {
+        val candidates = LinkedHashMap<String, Triple<String, Int?, String?>>()
+        for (group in searchGroups.toList()) {
+            for (item in group.items) {
+                val typeName = item.type?.name
+                if (kindsFor(typeName).isEmpty()) continue
+                val year = item.releaseYearOrNull()
+                val key = metaKeyFor(item.name, year, typeName)
+                if (key !in searchMeta && key !in candidates) {
+                    candidates[key] = Triple(item.name, year, typeName)
+                    if (candidates.size >= MAX_ENRICH_TITLES) break
+                }
+            }
+            if (candidates.size >= MAX_ENRICH_TITLES) break
+        }
+        if (candidates.isEmpty()) return
+        if (metaJob?.isActive == true && searchMetaLoading) return
+        metaJob?.cancel()
+        searchMetaLoading = true
+        metaJob = scope.launch {
+            val gate = Semaphore(4)
+            try {
+                coroutineScope {
+                    for ((key, target) in candidates) {
+                        launch {
+                            val found = runCatching {
+                                gate.withPermit { cinemeta.lookup(target.first, target.second, target.third) }
+                            }.getOrNull()
+                            if (expectedGeneration != searchGeneration) return@launch
+                            if (found != null) {
+                                searchMeta[key] = found
+                                val tKey = titleMetaKeyFor(target.first)
+                                if (tKey !in searchMeta) searchMeta[tKey] = found
+                                searchMetaRevision++
+                            }
+                        }
+                    }
+                }
+            } finally {
+                if (expectedGeneration == searchGeneration) searchMetaLoading = false
+            }
+        }
+    }
+
+    fun filteredSearchGroups(): List<TvSearchGroup> {
+        val providerTypes = enabledApis.associate { api -> api.name to api.supportedTypes.map { it.name }.toSet() }
+        fun metaOf(item: SearchResponse): TitleMeta? =
+            lookupMeta(searchMeta, item.name, item.releaseYearOrNull(), item.type?.name)
+        val filtered = searchGroups.mapNotNull { group ->
+            val fallbackTypes = providerTypes[group.provider].orEmpty()
+            val matching = group.items.filter { item ->
+                if (!searchTypeFilter.matchesItem(item, fallbackTypes)) return@filter false
+                val meta = metaOf(item)
+                if (!searchRatingFilter.matches(meta?.rating)) return@filter false
+                if (!meta.matchesGenre(searchGenreFilter)) return@filter false
+                true
+            }
+            if (matching.isEmpty()) null else {
+                val sorted = when (searchSort) {
+                    SearchSort.Relevance -> matching
+                    SearchSort.RatingDesc -> matching.sortedWith(
+                        compareByDescending<SearchResponse> { metaOf(it)?.rating ?: -1.0 }
+                            .thenByDescending { it.releaseYearOrNull() ?: Int.MIN_VALUE },
+                    )
+                    SearchSort.YearDesc -> matching.sortedWith(
+                        compareByDescending<SearchResponse> { it.releaseYearOrNull() ?: Int.MIN_VALUE }
+                            .thenByDescending { metaOf(it)?.rating ?: -1.0 },
+                    )
+                    SearchSort.YearAsc -> matching.sortedWith(
+                        compareBy<SearchResponse> { it.releaseYearOrNull() ?: Int.MAX_VALUE }
+                            .thenByDescending { metaOf(it)?.rating ?: -1.0 },
+                    )
+                }
+                TvSearchGroup(group.provider, sorted)
+            }
+        }
+        return when (searchSort) {
+            SearchSort.Relevance -> filtered
+            SearchSort.RatingDesc -> filtered.sortedByDescending { g -> g.items.maxOfOrNull { metaOf(it)?.rating ?: -1.0 } ?: -1.0 }
+            SearchSort.YearDesc -> filtered.sortedByDescending { g -> g.items.maxOfOrNull { it.releaseYearOrNull() ?: Int.MIN_VALUE } ?: Int.MIN_VALUE }
+            SearchSort.YearAsc -> filtered.sortedBy { g -> g.items.minOfOrNull { it.releaseYearOrNull() ?: Int.MAX_VALUE } ?: Int.MAX_VALUE }
+        }
+    }
+
+    private fun discoverMatchingProviders(entry: DiscoverEntry): List<MainAPI> {
+        val effectiveType = if (searchTypeFilter != MediaTypeFilter.All) searchTypeFilter else MediaTypeFilter.fromDiscoverType(entry.typeName)
+        val filter = searchProviderFilter
+        return enabledApis.filter { api -> (filter == null || api.name in filter) && effectiveType.matchesProvider(api) }
+    }
+
+    fun pickDiscoverProviders(entry: DiscoverEntry) {
+        discoverPlayJob?.cancel()
+        discoverPlayGeneration++
+        if (activeDiscoverTarget == entry) {
+            activeDiscoverTarget = null
+            loadingPlayData = null
+            loadingPlayLabel = null
+        }
+        discoverHitsJob?.cancel()
+        val generation = ++discoverHitsGeneration
+        pickedDiscover = entry
+        discoverHits.clear()
+        discoverHitsLoading = true
+        discoverCamOnly = false
+        val apis = discoverMatchingProviders(entry)
+        discoverHitsPending = apis.size
+        if (apis.isEmpty()) {
+            discoverHitsLoading = false
+            return
+        }
+        discoverHitsJob = scope.launch {
+            val gate = Semaphore(8)
+            coroutineScope {
+                for (api in apis) {
+                    launch {
+                        val items = runCatching {
+                            gate.withPermit {
+                                withHardTimeout(scope, DISCOVER_STREAM_TIMEOUT_MS) { api.search(entry.title, 1)?.items.orEmpty() }
+                            }
+                        }.getOrDefault(emptyList())
+                        if (generation != discoverHitsGeneration) return@launch
+                        val best = DiscoverMatching.bestMatchForDiscover(entry, items)
+                        if (best != null) {
+                            discoverHits.add(TvDiscoverHit(api.name, best, DiscoverMatching.titleMatchRank(entry.title, best.name)))
+                            discoverHits.sortWith(
+                                compareBy<TvDiscoverHit> { isCamSearchResponse(it.item, entry.title) }
+                                    .thenBy { DiscoverMatching.autoPlayTier(entry, it.item) }
+                                    .thenBy { searchQualityRank(it.item, entry.title) }
+                                    .thenBy { it.matchRank }
+                                    .thenBy { it.provider },
+                            )
+                        }
+                        discoverHitsPending = (discoverHitsPending - 1).coerceAtLeast(0)
+                    }
+                }
+            }
+            if (generation == discoverHitsGeneration) {
+                discoverHitsLoading = false
+                discoverHitsPending = 0
+            }
+        }
+    }
+
+    fun closeDiscoverPicker() {
+        discoverHitsJob?.cancel()
+        discoverHitsGeneration++
+        pickedDiscover = null
+        discoverHits.clear()
+        discoverHitsLoading = false
+        discoverHitsPending = 0
+        discoverCamOnly = false
+    }
+
+    fun playFromDiscover(entry: DiscoverEntry) {
+        discoverPlayJob?.cancel()
+        playJob?.cancel()
+        val generation = ++discoverPlayGeneration
+        val apis = discoverMatchingProviders(entry)
+        if (apis.isEmpty()) {
+            statusMessage = "No enabled providers support ${entry.typeName}."
+            return
+        }
+        activeDiscoverTarget = entry
+        loadingPlayData = "discover:${entry.title}"
+        loadingPlayLabel = "Finding best stream for ${entry.title}..."
+        statusMessage = null
+        discoverPlayJob = scope.launch {
+            try {
+                val channel = Channel<Pair<MainAPI, SearchResponse>?>(apis.size)
+                val sweepJob = launch {
+                    val gate = Semaphore(8)
+                    try {
+                        coroutineScope {
+                            for (api in apis) {
+                                launch {
+                                    val items = runCatching {
+                                        gate.withPermit {
+                                            withHardTimeout(this@coroutineScope, DISCOVER_STREAM_TIMEOUT_MS) {
+                                                api.search(entry.title, 1)?.items.orEmpty()
+                                            }
+                                        }
+                                    }.getOrDefault(emptyList())
+                                    val best = DiscoverMatching.bestMatchForDiscover(entry, items)
+                                    channel.trySend(if (best != null) api to best else null)
+                                }
+                            }
+                        }
+                    } finally {
+                        channel.close()
+                    }
+                }
+                val qualityTarget = effectiveQualityPreference().target
+                val windowLimitMs = if (qualityTarget == QualityTarget.Highest) QUALITY_WINDOW_MS else CAPPED_QUALITY_WINDOW_MS
+                val hits = ArrayList<Pair<MainAPI, SearchResponse>>()
+                var firstCleanAt: Long? = null
+                var firstTier1At: Long? = null
+                var fourKAt: Long? = null
+                var remaining = apis.size
+                while (remaining > 0 && generation == discoverPlayGeneration) {
+                    val now = System.currentTimeMillis()
+                    val waitMs = when {
+                        qualityTarget == QualityTarget.Highest && fourKAt != null -> (FOUR_K_GRACE_MS - (now - fourKAt)).coerceAtLeast(1L)
+                        firstCleanAt != null -> (windowLimitMs - (now - firstCleanAt)).coerceAtLeast(1L)
+                        firstTier1At != null -> (TIER0_GRACE_MS - (now - firstTier1At)).coerceAtLeast(1L)
+                        else -> DISCOVER_STREAM_TIMEOUT_MS + 500L
+                    }
+                    val rec = withTimeoutOrNull(waitMs) { channel.receiveCatching() } ?: break
+                    if (rec.isClosed) break
+                    remaining--
+                    val hit = rec.getOrNull() ?: continue
+                    hits += hit
+                    val tier = DiscoverMatching.autoPlayTier(entry, hit.second)
+                    val qRank = searchQualityRank(hit.second, entry.title)
+                    val t = System.currentTimeMillis()
+                    if (tier <= 1 && firstCleanAt == null) firstCleanAt = t
+                    if (tier == 0 && qRank == 0 && fourKAt == null) fourKAt = t
+                    if (tier == 1 && firstTier1At == null) firstTier1At = t
+                }
+                sweepJob.cancel()
+                if (generation != discoverPlayGeneration) return@launch
+
+                val clean = hits
+                    .filter { DiscoverMatching.autoPlayTier(entry, it.second) <= 1 }
+                    .sortedWith(
+                        compareBy<Pair<MainAPI, SearchResponse>> { searchQualityRank(it.second, entry.title) }
+                            .thenBy { DiscoverMatching.autoPlayTier(entry, it.second) }
+                            .thenBy { it.first.name },
+                    )
+                val probePool = clean.take(MAX_PARALLEL_PROBE)
+                var winner: TvPlaybackSession? = null
+                if (probePool.size >= 2) {
+                    val resolved = coroutineScope {
+                        probePool.map { (api, item) ->
+                            async { resolveDiscoverCandidate(api, item, entry.posterUrl, graceMs = 1_500L, maxMs = 4_000L, peekM3u8 = true) }
+                        }.awaitAll()
+                    }.filterNotNull()
+                    if (generation != discoverPlayGeneration) return@launch
+                    winner = resolved
+                        .filter { cand -> cand.session.links.any { !isCamLink(it) } }
+                        .sortedWith(
+                            compareBy<ProbedDiscoverCandidate, CandidateQualityProfile>(discoverCandidateComparator(qualityTarget)) { it.profile }
+                                .thenBy { it.session.provider },
+                        )
+                        .firstOrNull()
+                        ?.session
+                }
+                if (winner == null) {
+                    val rest = if (probePool.size >= 2) clean.drop(probePool.size) else clean
+                    for ((api, item) in rest) {
+                        if (generation != discoverPlayGeneration) return@launch
+                        val cand = resolveDiscoverCandidate(api, item, entry.posterUrl, graceMs = LINK_GRACE_MS, maxMs = 6_000L, peekM3u8 = false)
+                        if (cand != null && cand.session.links.any { !isCamLink(it) }) {
+                            winner = cand.session
+                            break
+                        }
+                    }
+                }
+                if (generation != discoverPlayGeneration) return@launch
+                if (winner != null) {
+                    statusMessage = null
+                    currentPlaylist = winner.allItems
+                    playerSession = winner
+                } else {
+                    val camHits = hits
+                        .filter {
+                            DiscoverMatching.titleMatchRank(entry.title, it.second.name) == 0 &&
+                                DiscoverMatching.isYearCompatible(entry.year, it.second.releaseYearOrNull())
+                        }
+                        .sortedWith(compareBy<Pair<MainAPI, SearchResponse>> { searchQualityRank(it.second, entry.title) }.thenBy { it.first.name })
+                        .map { (api, item) -> TvDiscoverHit(api.name, item, DiscoverMatching.titleMatchRank(entry.title, item.name)) }
+                    if (camHits.isNotEmpty()) {
+                        pickedDiscover = entry
+                        discoverHits.clear()
+                        discoverHits.addAll(camHits)
+                        discoverHitsLoading = false
+                        discoverHitsPending = 0
+                        discoverCamOnly = true
+                    } else {
+                        statusMessage = "No playable clean streams found for ${entry.title}."
+                    }
+                }
+            } finally {
+                if (generation == discoverPlayGeneration) {
+                    activeDiscoverTarget = null
+                    if (loadingPlayData == "discover:${entry.title}") {
+                        loadingPlayData = null
+                        loadingPlayLabel = null
+                    }
+                }
+            }
+        }
+    }
+
+    private data class ProbedDiscoverCandidate(
+        val session: TvPlaybackSession,
+        val profile: CandidateQualityProfile,
+    )
+
+    private suspend fun resolveDiscoverCandidate(
+        api: MainAPI,
+        item: SearchResponse,
+        fallbackPoster: String?,
+        graceMs: Long,
+        maxMs: Long,
+        peekM3u8: Boolean = false,
+    ): ProbedDiscoverCandidate? {
+        val resp = runCatching {
+            withHardTimeout(scope, 6_000L) { api.load(item.url) }
+        }.getOrNull() ?: return null
+        if ((resp as? MovieLoadResponse)?.comingSoon == true) return null
+        val playables = resp.playables(TvEpisodeLabels)
+        val first = playables.firstOrNull() ?: return null
+        val collected = collectPlayableLinks(api, first, graceMs = graceMs, maxMs = maxMs)
+        if (collected.links.isEmpty()) return null
+        val clean = collected.links.filter { !isCamLink(it) }
+        val peekedHeights = if (peekM3u8 && clean.isNotEmpty()) {
+            val targets = clean.filter { it.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.M3U8 }.take(2)
+            withTimeoutOrNull(1_400L) {
+                coroutineScope {
+                    targets.map { link -> async(Dispatchers.IO) { peekM3u8Heights(runtime.streamHttp, link, 1_200L) } }
+                        .awaitAll()
+                        .flatten()
+                }
+            }.orEmpty()
+        } else emptyList()
+        val profile = CandidateQualityProfile.from(collected.links, peekedHeights, collected.subtitles.size)
+        val session = TvPlaybackSession(
+            provider = api.name,
+            loadUrl = item.url,
+            showName = resp.name,
+            posterUrl = resp.posterUrl ?: item.posterUrl ?: fallbackPoster,
+            playable = first,
+            allItems = playables,
+            links = collected.links,
+            subtitles = collected.subtitles,
+            resumeMs = 0L,
+        )
+        return ProbedDiscoverCandidate(session, profile)
     }
 
     fun removeRecentSearch(query: String) {
@@ -363,6 +920,10 @@ class TvViewModel(
     fun cancelPlayLoading() {
         playJob?.cancel()
         playJob = null
+        discoverPlayJob?.cancel()
+        discoverPlayJob = null
+        discoverPlayGeneration++
+        activeDiscoverTarget = null
         loadingPlayData = null
         loadingPlayLabel = null
         statusMessage = null
@@ -519,9 +1080,7 @@ class TvViewModel(
         } finally {
             job.cancel()
         }
-        val ordered = synchronized(links) {
-            links.sortedByDescending { qualityScore(it) }.distinctBy { it.url }
-        }
+        val ordered = synchronized(links) { orderLinksForDevice(links) }
         val cleanSubs = synchronized(subs) { subs.distinctBy { it.url } }
         if (ordered.isEmpty()) {
             android.util.Log.w("TvViewModel", "collectPlayableLinks empty for ${api.name} (${playable.title}), failure=${failure?.message}")
@@ -732,7 +1291,32 @@ class TvViewModel(
     }
 
     fun togglePrefer1080pOnPhone() {
-        updateStore { cur -> cur.copy(settings = cur.settings.copy(prefer1080pOnPhone = !cur.settings.prefer1080pOnPhone)) }
+        val next = !storeState.settings.prefer1080pOnPhone
+        updateStore { cur ->
+            cur.copy(
+                settings = cur.settings.copy(
+                    prefer1080pOnPhone = next,
+                    defaultQuality = if (next) QualityPreference.P1080.id else QualityPreference.HIGHEST.id,
+                )
+            )
+        }
+    }
+
+    fun effectiveQualityPreference(): QualityPreference {
+        val id = storeState.settings.defaultQuality
+        if (id.isNotBlank()) return QualityPreference.fromId(id)
+        return if (!isTvDevice && storeState.settings.prefer1080pOnPhone) QualityPreference.P1080 else QualityPreference.HIGHEST
+    }
+
+    fun updateDefaultQuality(pref: QualityPreference) {
+        updateStore { cur ->
+            cur.copy(
+                settings = cur.settings.copy(
+                    defaultQuality = pref.id,
+                    prefer1080pOnPhone = pref != QualityPreference.HIGHEST,
+                )
+            )
+        }
     }
 
     fun updateWatchPartyNickname(name: String) {
@@ -780,20 +1364,20 @@ class TvViewModel(
         override fun episode(n: Int) = "E$n"
     }
 
-    private fun qualityScore(link: ExtractorLink): Int {
-        val raw = if (link.quality > 0 && link.quality != Qualities.Unknown.value) {
-            link.quality
-        } else {
-            val m = Regex("""(?:\d{3,4}x(\d{3,4}))|(?:\b(\d{3,4})p\b)""").find(link.name)
-            (m?.groupValues?.get(1)?.ifEmpty { m.groupValues[2] })?.toIntOrNull() ?: 0
-        }
-        // Phones frequently drop 4K 10-bit HEVC frames or stall; prefer <= 1080p first when enabled while keeping 4K selectable
-        return if (!isTvDevice && storeState.settings.prefer1080pOnPhone && raw > 1080) 900 else raw
-    }
+    internal fun orderLinksForDevice(links: List<ExtractorLink>): List<ExtractorLink> =
+        orderedLinks(links, effectiveQualityPreference().target)
 
     internal companion object {
         const val LINK_GRACE_MS = 2_500L
         const val LINK_MAX_MS = 45_000L
+        const val SEARCH_TIMEOUT_MS = 12_000L
+        const val DISCOVER_STREAM_TIMEOUT_MS = 8_000L
+        const val QUALITY_WINDOW_MS = 1_800L
+        const val CAPPED_QUALITY_WINDOW_MS = 850L
+        const val FOUR_K_GRACE_MS = 350L
+        const val TIER0_GRACE_MS = 1_800L
+        const val MAX_PARALLEL_PROBE = 5
+        const val MAX_ENRICH_TITLES = 30
     }
 }
 

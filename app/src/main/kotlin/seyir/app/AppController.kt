@@ -60,6 +60,64 @@ class AppController(parentScope: CoroutineScope) {
         )
     }
 
+    /** Zero-key IMDb fallback metadata client via Cinemeta. */
+    val cinemeta by lazy { seyir.app.tmdb.CinemetaClient() }
+
+    /** Resolves rating & genre metadata from TMDB (if enabled) or falls back to Cinemeta IMDb data. */
+    suspend fun resolveTitleMeta(title: String, year: Int?, typeName: String?): seyir.app.tmdb.TitleMeta? {
+        if (tmdb.enabled) {
+            tmdb.lookup(title, year, typeName)?.let { info ->
+                if (info.rating != null || info.genres.isNotEmpty()) {
+                    return seyir.app.tmdb.TitleMeta(info.rating, info.genres, info.year)
+                }
+            }
+        }
+        return cinemeta.lookup(title, year, typeName)
+    }
+
+    /** Discovers titles without a search query using Live plugins, AniList, TMDB `/discover`, or keyless Cinemeta. */
+    suspend fun discoverTitles(
+        typeFilter: MediaTypeFilter,
+        genre: String?,
+        ratingFilter: RatingFilter,
+        sort: SearchSort,
+        page: Int = 1,
+    ): List<seyir.app.tmdb.DiscoverEntry> {
+        if (typeFilter == MediaTypeFilter.Anime) {
+            val aniSort = when (sort) {
+                SearchSort.Relevance -> "POPULARITY_DESC"
+                SearchSort.RatingDesc -> "SCORE_DESC"
+                SearchSort.YearDesc -> "START_DATE_DESC"
+                SearchSort.YearAsc -> "START_DATE"
+            }
+            val ani = cinemeta.discoverAnime(genre, ratingFilter.min, ratingFilter.max, aniSort, page)
+            if (ani.isNotEmpty()) return filterAndSortDiscover(ani, genre, ratingFilter, sort)
+            if (!tmdb.enabled) return emptyList()
+        }
+        val kinds = when (typeFilter) {
+            MediaTypeFilter.All -> listOf(seyir.app.tmdb.TmdbKind.Movie, seyir.app.tmdb.TmdbKind.Tv)
+            MediaTypeFilter.Movies -> listOf(seyir.app.tmdb.TmdbKind.Movie)
+            MediaTypeFilter.Series -> listOf(seyir.app.tmdb.TmdbKind.Tv)
+            MediaTypeFilter.Anime -> listOf(seyir.app.tmdb.TmdbKind.Movie, seyir.app.tmdb.TmdbKind.Tv)
+        }
+        val raw = if (tmdb.enabled) {
+            val sortBy = when (sort) {
+                SearchSort.Relevance -> "popularity.desc"
+                SearchSort.RatingDesc -> "vote_average.desc"
+                SearchSort.YearDesc -> "primary_release_date.desc"
+                SearchSort.YearAsc -> "primary_release_date.asc"
+            }
+            val lang = if (typeFilter == MediaTypeFilter.Anime) "ja" else null
+            val extraGenre = if (typeFilter == MediaTypeFilter.Anime) 16 else null
+            tmdb.discover(kinds, genre, ratingFilter.min, ratingFilter.max, sortBy, lang, extraGenre, page)
+        } else {
+            val effectiveGenre = genre ?: if (typeFilter == MediaTypeFilter.Anime) "Animation" else null
+            val stride = if (ratingFilter != RatingFilter.All || sort == SearchSort.RatingDesc) 5 else 2
+            cinemeta.discover(kinds, effectiveGenre, pages = stride, startPage = (page - 1) * stride)
+        }
+        return filterAndSortDiscover(raw, genre, ratingFilter, sort)
+    }
+
     /** Arama ekranı her açılışta ve Ctrl+F / "/" ile bu sayaç artınca arama kutusuna odaklanır. */
     var searchFocusTick by mutableIntStateOf(0)
         private set
@@ -137,7 +195,14 @@ class AppController(parentScope: CoroutineScope) {
     )
 
     /** Bütün etkin sağlayıcılarda arama; durumu [SearchService.state]'tedir. */
-    val search = SearchService(scope, { providers }, { settings }, health)
+    val search = SearchService(
+        scope = scope,
+        providers = { providers },
+        settings = { settings },
+        health = health,
+        resolveMeta = ::resolveTitleMeta,
+        discover = ::discoverTitles,
+    )
 
     /** Eklentiler ekranında açık sekme (0: kurulu, 1: depolar); ekrandan çıkıp dönünce korunur. */
     var pluginsTab by mutableIntStateOf(0)

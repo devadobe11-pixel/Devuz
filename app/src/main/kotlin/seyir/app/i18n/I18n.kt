@@ -1,33 +1,21 @@
 package seyir.app.i18n
 
 import androidx.compose.runtime.staticCompositionLocalOf
-import java.util.Locale
 
-/** Arayüz dilleri; [code] ayar dosyasındaki değerdir. */
+/** Supported UI language. */
 enum class Language(val code: String) {
-    TR("tr"),
     EN("en"),
 }
 
-/**
- * Geçerli arayüz dili. Composable olmayan kodlar (servis iletileri, durum metinleri) [current]
- * değerini kullanır; composable'larda ise [LocalStrings] okunur.
- */
+/** Single default UI strings (English). */
 object I18n {
-    /** Ayar değeri: sistem dilini izlemek için "system". */
-    const val SYSTEM = "system"
+    const val SYSTEM = "en"
 
-    /** Pencere kurulurken ve dil ayarı değiştiğinde güncellenir. */
     @Volatile
-    var current: UiStrings = resolve(SYSTEM)
+    var current: UiStrings = EnglishStrings
 
-    /** Ayar değerini ("system" | "tr" | "en") metin takımına çevirir; "system" Türkçe sistemde Türkçe, diğerlerinde İngilizcedir. */
-    fun resolve(setting: String): UiStrings = when (setting) {
-        Language.TR.code -> TurkishStrings
-        Language.EN.code -> EnglishStrings
-        else -> if (Locale.getDefault().language == Language.TR.code) TurkishStrings else EnglishStrings
-    }
+    fun resolve(@Suppress("UNUSED_PARAMETER") setting: String = SYSTEM): UiStrings = EnglishStrings
 }
 
-/** Composable'ların kullandığı metin takımı; `Main.kt` ayara göre sağlar. */
-val LocalStrings = staticCompositionLocalOf<UiStrings> { TurkishStrings }
+/** Composable'ların kullandığı metin takımı. */
+val LocalStrings = staticCompositionLocalOf<UiStrings> { EnglishStrings }

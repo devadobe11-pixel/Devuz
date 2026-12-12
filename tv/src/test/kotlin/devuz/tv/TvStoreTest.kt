@@ -10,7 +10,10 @@ import devuz.tv.data.TvStore
 import devuz.tv.data.TvWatchEntry
 import devuz.tv.runtime.extractPluginAssets
 import devuz.tv.runtime.isTelevisionEnvironment
+import devuz.tv.ui.VideoQualityCandidate
 import devuz.tv.ui.preferredPlayerSurfaceType
+import devuz.tv.ui.rankVideoQualityCandidates
+import devuz.tv.ui.videoHeightLabel
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipEntry
@@ -132,5 +135,20 @@ class TvStoreTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `rankVideoQualityCandidates deduplicates heights prefers selected and formats labels`() {
+        val candidates = listOf(
+            VideoQualityCandidate(height = 720, bitrate = 2_500_000, selected = false, payload = "720"),
+            VideoQualityCandidate(height = 1080, bitrate = 8_000_000, selected = false, payload = "1080-high"),
+            VideoQualityCandidate(height = 1080, bitrate = 4_000_000, selected = true, payload = "1080-sel"),
+            VideoQualityCandidate(height = 2160, bitrate = 16_000_000, selected = false, payload = "4k"),
+            VideoQualityCandidate(height = 0, bitrate = 1_000, selected = false, payload = "bad"),
+        )
+        val ranked = rankVideoQualityCandidates(candidates)
+        assertEquals(listOf("4k", "1080-sel", "720"), ranked.map { it.payload })
+        assertEquals(listOf("4K", "1080p", "720p"), ranked.map { videoHeightLabel(it.height) })
+        assertTrue(ranked[1].selected)
     }
 }

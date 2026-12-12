@@ -25,14 +25,14 @@ interface EpisodeLabels {
     fun episode(n: Int): String
 }
 
-/** Varsayılan (komut satırı aracı için) Türkçe biçim: "S1 B2". */
-object TurkishEpisodeLabels : EpisodeLabels {
+/** Default (English) episode numbering format: "S1 E2". */
+object EnglishEpisodeLabels : EpisodeLabels {
     override fun season(n: Int) = "S$n"
-    override fun episode(n: Int) = "B$n"
+    override fun episode(n: Int) = "E$n"
 }
 
 /** Bir detay yanıtındaki oynatılabilir öğeleri sezon/bölüm sırasıyla döndürür. */
-fun LoadResponse.playables(labels: EpisodeLabels = TurkishEpisodeLabels): List<Playable> = when (this) {
+fun LoadResponse.playables(labels: EpisodeLabels = EnglishEpisodeLabels): List<Playable> = when (this) {
     is MovieLoadResponse -> listOf(Playable(name, dataUrl, posterUrl = posterUrl))
     is LiveStreamLoadResponse -> listOf(Playable(name, dataUrl, posterUrl = posterUrl))
     is TorrentLoadResponse -> listOfNotNull(magnet ?: torrent)

@@ -710,7 +710,7 @@ private fun BottomBar(
                     }
                 }
             }
-            if (player.sources.size > 1) {
+            if (player.sources.size > 1 || player.providerOptions.size > 1 || player.providerOptionsLoading) {
                 PlayerIconButton(Icons.Rounded.Dns, t.playerSources, active = menu == PlayerMenu.Sources) { onMenu(PlayerMenu.Sources) }
             }
             if (state.subtitleTracks.isNotEmpty()) {
@@ -723,20 +723,17 @@ private fun BottomBar(
             if (state.audioTracks.size > 1) {
                 PlayerIconButton(Icons.Rounded.Audiotrack, t.playerAudio, active = menu == PlayerMenu.Audio) { onMenu(PlayerMenu.Audio) }
             }
-            Box {
-                PlayerIconButton(Icons.Rounded.Settings, t.playerSettings, active = menu == PlayerMenu.Settings, enabled = controls != null) {
-                    onMenu(PlayerMenu.Settings)
-                }
-                // Birden çok kalite varsa şu anki kalite dişlinin köşesinde
-                state.currentQuality?.takeIf { state.qualities.size > 1 }?.let { quality ->
-                    Text(
-                        if (quality.height >= 2160) "4K" else if (quality.height >= 720) "HD" else "SD",
-                        Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 6.dp)
-                            .clip(RoundedCornerShape(3.dp)).background(SeyirColors.accent).padding(horizontal = 3.dp),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp),
-                        color = SeyirColors.onAccent,
-                    )
-                }
+            val resolutionLabel = state.currentQuality?.label
+                ?: state.videoHeight?.takeIf { it > 0 }?.let { "${it}p" }
+            if (controls != null && state.loaded && (state.qualities.size > 1 || resolutionLabel != null || player.sources.size > 1)) {
+                ResolutionPillButton(
+                    label = resolutionLabel ?: t.playerQuality,
+                    active = menu == PlayerMenu.Quality,
+                    onClick = { onMenu(PlayerMenu.Quality) },
+                )
+            }
+            PlayerIconButton(Icons.Rounded.Settings, t.playerSettings, active = menu == PlayerMenu.Settings, enabled = controls != null) {
+                onMenu(PlayerMenu.Settings)
             }
             PlayerIconButton(
                 if (fullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
@@ -744,6 +741,37 @@ private fun BottomBar(
                 onClick = onToggleFullscreen,
             )
         }
+    }
+}
+
+@Composable
+private fun ResolutionPillButton(label: String, active: Boolean, onClick: () -> Unit) {
+    val t = LocalStrings.current
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        Modifier.padding(horizontal = 2.dp)
+            .clip(shape)
+            .background(
+                when {
+                    active -> SeyirColors.accent.copy(alpha = 0.22f)
+                    hovered -> Color.White.copy(alpha = 0.14f)
+                    else -> Color.White.copy(alpha = 0.08f)
+                },
+            )
+            .hoverable(interaction)
+            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = t.playerQuality }
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = if (active) SeyirColors.accent else Color.White,
+            maxLines = 1,
+        )
     }
 }
 
@@ -1220,6 +1248,28 @@ private fun MenuPanel(
                         onPicked()
                     }
                 }
+                if (!locked && (player.providerOptions.isNotEmpty() || player.providerOptionsLoading)) {
+                    MenuHeader(t.playerProviders)
+                    val activeUrl = controller.playback.activeContext?.loadUrl
+                    player.providerOptions.forEach { option ->
+                        MenuItem(
+                            label = option.provider,
+                            detail = option.detail,
+                            selected = option.provider == player.provider && (activeUrl == null || option.url == activeUrl),
+                        ) {
+                            controller.playback.playerSwitchProvider(option)
+                            onPicked()
+                        }
+                    }
+                    if (player.providerOptionsLoading) {
+                        Text(
+                            t.findingProvidersNote,
+                            Modifier.padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SeyirColors.textMuted,
+                        )
+                    }
+                }
             }
             PlayerMenu.Episodes -> Unit
             PlayerMenu.Audio -> {
@@ -1239,9 +1289,9 @@ private fun MenuPanel(
                     }
                 }
             }
-            PlayerMenu.Settings -> {
+            PlayerMenu.Quality -> {
+                MenuHeader(t.playerQuality)
                 if (state.qualities.size > 1) {
-                    MenuHeader(t.playerQuality)
                     val current = state.currentQuality
                     state.qualities.forEach { layer ->
                         MenuItem(
@@ -1253,8 +1303,43 @@ private fun MenuPanel(
                             onPicked()
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
+                } else {
+                    val liveLabel = state.videoHeight?.takeIf { it > 0 }?.let { h ->
+                        state.videoWidth?.takeIf { it > 0 }?.let { w -> "${h}p ($w×$h)" } ?: "${h}p"
+                    } ?: t.playerQuality
+                    MenuItem(liveLabel, selected = true, enabled = false) {}
+                    Text(
+                        t.singleResolutionHint,
+                        Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 8.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SeyirColors.textMuted,
+                    )
                 }
+                if (player.sources.size > 1) {
+                    MenuHeader(t.playerSources)
+                    player.sources.forEach { source ->
+                        MenuItem(source.name, source.detail, selected = source.index == player.currentSource) {
+                            controller.playback.playerSwitchSource(source.index)
+                            onPicked()
+                        }
+                    }
+                }
+                if (!locked && player.providerOptions.size > 1) {
+                    MenuHeader(t.playerProviders)
+                    val activeUrl = controller.playback.activeContext?.loadUrl
+                    player.providerOptions.forEach { option ->
+                        MenuItem(
+                            label = option.provider,
+                            detail = option.detail,
+                            selected = option.provider == player.provider && (activeUrl == null || option.url == activeUrl),
+                        ) {
+                            controller.playback.playerSwitchProvider(option)
+                            onPicked()
+                        }
+                    }
+                }
+            }
+            PlayerMenu.Settings -> {
                 if (!locked) {
                     MenuHeader(t.playerSpeed)
                     SPEEDS.forEach { speed ->

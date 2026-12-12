@@ -13,10 +13,13 @@ import java.awt.Canvas
 import java.awt.Color
 
 /** Oynatıcının açılır menüleri; [Episodes] sağdan açılan bölüm listesidir. */
-enum class PlayerMenu { Subtitles, Audio, Settings, Sources, Episodes }
+enum class PlayerMenu { Subtitles, Audio, Quality, Settings, Sources, Episodes }
 
 /** Oynatma zincirindeki bir kaynak (kaynaklar menüsünde). */
 data class SourceOption(val index: Int, val name: String, val detail: String?)
+
+/** Oynatıcı açıkken geçiş yapılabilecek eşleşen sağlayıcı seçeneği. */
+data class ProviderOption(val provider: String, val url: String, val title: String, val detail: String? = null)
 
 /** Oynatıcının üstünde kısa süre görünen ileti (kaynak değişimi, sıradaki bölüm). [id] her iletide farklıdır. */
 data class PlayerNotice(val text: String, val id: Long = System.nanoTime())
@@ -49,6 +52,8 @@ class EmbeddedPlayer {
     /** Oynayan bölümün kaynak zinciri ve zincirde oynayanın sırası. */
     var sources by mutableStateOf<List<SourceOption>>(emptyList())
     var currentSource by mutableStateOf(0)
+    var providerOptions by mutableStateOf<List<ProviderOption>>(emptyList())
+    var providerOptionsLoading by mutableStateOf(false)
 
     /** Yapımın bölümleri (filmde tek öğe) ve oynayan bölüm; [provider] izleme geçmişine bakmak için. */
     var episodes by mutableStateOf<List<Playable>>(emptyList())

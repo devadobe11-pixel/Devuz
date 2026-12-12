@@ -71,7 +71,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -94,8 +96,17 @@ import devuz.tv.TvScreen
 import devuz.tv.TvViewModel
 import devuz.tv.data.TvWatchEntry
 import devuz.tv.runtime.LoadedTvPlugin
+import seyir.core.hls.QualityPreference
+import seyir.shared.DiscoverEntry
+import seyir.shared.MediaTypeFilter
+import seyir.shared.RatingFilter
 import seyir.shared.RepositoryPlugin
+import seyir.shared.STANDARD_GENRES
+import seyir.shared.SearchSort
 import seyir.shared.WatchPartyRole
+import seyir.shared.lookupMeta
+import seyir.shared.releaseYearOrNull
+import seyir.shared.searchQualityBadge
 import java.io.File
 
 @Composable
@@ -157,31 +168,34 @@ private fun TvRailLayout(
 ) {
     var railFocused by remember { mutableStateOf(false) }
     Box(modifier = Modifier.fillMaxSize().background(TvColors.Background)) {
-        Row(modifier = Modifier.fillMaxSize()) {
-            TvNavRail(
-                selected = vm.navTab,
-                expanded = railFocused,
-                hasUpdate = vm.availableUpdate != null,
-                onFocusChange = { railFocused = it },
-                onSelect = { vm.selectTab(it) },
-                onVoice = onLaunchVoice,
-            )
-
-            Box(modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 28.dp, vertical = 20.dp)) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    StatusBanner(vm.statusMessage)
-                    when (vm.navTab) {
-                        TvNavTab.Home -> TvHomeScreen(vm)
-                        TvNavTab.Search -> TvSearchScreen(vm, onLaunchVoice)
-                        TvNavTab.WatchParty -> TvWatchPartyScreen(vm, onShareText)
-                        TvNavTab.Continue -> TvContinueScreen(vm)
-                        TvNavTab.MyList -> TvMyListScreen(vm)
-                        TvNavTab.Plugins -> TvPluginsScreen(vm)
-                        TvNavTab.Settings -> TvSettingsScreen(vm, appVersion, onInstallApk)
-                    }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 72.dp)
+                .padding(horizontal = 28.dp, vertical = 20.dp),
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                StatusBanner(vm.statusMessage)
+                when (vm.navTab) {
+                    TvNavTab.Home -> TvHomeScreen(vm)
+                    TvNavTab.Search -> TvSearchScreen(vm, onLaunchVoice)
+                    TvNavTab.WatchParty -> TvWatchPartyScreen(vm, onShareText)
+                    TvNavTab.Continue -> TvContinueScreen(vm)
+                    TvNavTab.MyList -> TvMyListScreen(vm)
+                    TvNavTab.Plugins -> TvPluginsScreen(vm)
+                    TvNavTab.Settings -> TvSettingsScreen(vm, appVersion, onInstallApk)
                 }
             }
         }
+        TvNavRail(
+            selected = vm.navTab,
+            expanded = railFocused,
+            hasUpdate = vm.availableUpdate != null,
+            onFocusChange = { railFocused = it },
+            onSelect = { vm.selectTab(it) },
+            onVoice = onLaunchVoice,
+            modifier = Modifier.align(Alignment.CenterStart).zIndex(10f),
+        )
     }
 }
 
@@ -333,13 +347,14 @@ private fun TvNavRail(
     onFocusChange: (Boolean) -> Unit,
     onSelect: (TvNavTab) -> Unit,
     onVoice: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxHeight()
             .width(if (expanded) 188.dp else 72.dp)
-            .animateContentSize()
-            .background(TvColors.Surface)
+            .background(if (expanded) Color(0xF5141418) else TvColors.Surface)
+            .let { if (expanded) it.border(1.dp, TvColors.Outline) else it }
             .onFocusChanged { onFocusChange(it.hasFocus) }
             .padding(vertical = 20.dp, horizontal = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -615,10 +630,15 @@ private fun PlayLoadingBanner(vm: TvViewModel) {
                 .background(TvColors.Surface)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.5.dp, color = TvColors.Accent)
             Text(loadingText, color = TvColors.Text, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            vm.activeDiscoverTarget?.let { target ->
+                TvFocusButton(onClick = { vm.pickDiscoverProviders(target) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text("Pick Provider", fontSize = 12.sp)
+                }
+            }
             TvFocusButton(onClick = { vm.cancelPlayLoading() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                 Text("Cancel", fontSize = 12.sp)
             }
@@ -630,9 +650,30 @@ private fun PlayLoadingBanner(vm: TvViewModel) {
 private fun TvSearchScreen(vm: TvViewModel, onLaunchVoice: () -> Unit) {
     val isTv = LocalIsTv.current
     var draft by remember(vm.searchQuery) { mutableStateOf(vm.searchQuery) }
-    var selectedProvider by remember(vm.searchGroups.size) { mutableStateOf<String?>(null) }
+    var selectedProvider by remember(vm.searchRevision) { mutableStateOf<String?>(null) }
+    var filtersOpen by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val picked = vm.pickedDiscover
+    if (picked != null) {
+        BackHandler { vm.closeDiscoverPicker() }
+        DiscoverProviderPickerPanel(vm = vm, entry = picked, draftUpdate = { draft = it })
+        return
+    }
+
+    val activeFilterCount = listOf(
+        vm.searchGenreFilter != null && !vm.searchComedyPreset,
+        vm.searchRatingFilter != RatingFilter.All,
+        vm.searchSort != SearchSort.Relevance,
+        vm.searchProviderFilter != null,
+    ).count { it }
+
+    LaunchedEffect(Unit) {
+        if (vm.discoverEntries.isEmpty() && !vm.discoverLoading && vm.searchQuery.isBlank()) {
+            vm.refreshDiscover()
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = draft,
@@ -677,10 +718,97 @@ private fun TvSearchScreen(vm: TvViewModel, onLaunchVoice: () -> Unit) {
                 }
                 TvFocusButton(onClick = onLaunchVoice) { Text("Voice") }
             }
+            FilterChipPill(
+                label = if (activeFilterCount > 0) "Filters ($activeFilterCount)" else "Filters",
+                selected = filtersOpen || activeFilterCount > 0,
+                onClick = { filtersOpen = !filtersOpen },
+            )
         }
 
+        // Row 2: clean mutually-exclusive quick categories
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 2.dp)) {
+            item {
+                FilterChipPill(
+                    label = "All",
+                    selected = vm.searchTypeFilter == MediaTypeFilter.All && !vm.searchComedyPreset,
+                    onClick = { vm.selectSearchType(MediaTypeFilter.All) },
+                )
+            }
+            item {
+                FilterChipPill(
+                    label = "Movie",
+                    selected = vm.searchTypeFilter == MediaTypeFilter.Movies && !vm.searchComedyPreset,
+                    onClick = { vm.selectSearchType(MediaTypeFilter.Movies) },
+                )
+            }
+            item {
+                FilterChipPill(
+                    label = "TV series",
+                    selected = vm.searchTypeFilter == MediaTypeFilter.Series && !vm.searchComedyPreset,
+                    onClick = { vm.selectSearchType(MediaTypeFilter.Series) },
+                )
+            }
+            item {
+                FilterChipPill(
+                    label = "Anime",
+                    selected = vm.searchTypeFilter == MediaTypeFilter.Anime && !vm.searchComedyPreset,
+                    onClick = { vm.selectSearchType(MediaTypeFilter.Anime) },
+                )
+            }
+            item {
+                FilterChipPill(
+                    label = "Comedy",
+                    selected = vm.searchComedyPreset,
+                    onClick = { vm.selectComedyPreset() },
+                )
+            }
+        }
+
+        if (filtersOpen) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(TvColors.Surface)
+                    .border(1.dp, TvColors.Hairline, RoundedCornerShape(12.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        FilterChipPill("All genres", selected = vm.searchGenreFilter == null, onClick = { vm.applySearchGenre(null) })
+                    }
+                    items(STANDARD_GENRES) { g ->
+                        FilterChipPill(g, selected = vm.searchGenreFilter == g, onClick = { vm.applySearchGenre(if (vm.searchGenreFilter == g) null else g) })
+                    }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val ratings = listOf(RatingFilter.All, RatingFilter.SevenPlus, RatingFilter.EightToNine, RatingFilter.EightPlus, RatingFilter.NinePlus)
+                    items(ratings) { rf ->
+                        FilterChipPill(rf.label, selected = vm.searchRatingFilter == rf, onClick = { vm.applySearchRating(rf) })
+                    }
+                    items(SearchSort.entries) { sortOpt ->
+                        FilterChipPill(sortOpt.label, selected = vm.searchSort == sortOpt, onClick = { vm.applySearchSort(sortOpt) })
+                    }
+                }
+                if (vm.enabledApis.size > 1) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            FilterChipPill("All providers", selected = vm.searchProviderFilter == null, onClick = { vm.toggleSearchProvider(null) })
+                        }
+                        items(vm.enabledApis) { api ->
+                            FilterChipPill(api.name, selected = vm.searchProviderFilter?.contains(api.name) == true, onClick = { vm.toggleSearchProvider(api.name) })
+                        }
+                    }
+                }
+            }
+        }
+
+        PlayLoadingBanner(vm)
+
         val recent = vm.storeState.settings.recentSearches
-        if (vm.searchGroups.isEmpty() && !vm.searching && recent.isNotEmpty()) {
+        if (vm.searchQuery.isBlank() && recent.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(recent) { query ->
                     FilterChipPill(
@@ -696,16 +824,75 @@ private fun TvSearchScreen(vm: TvViewModel, onLaunchVoice: () -> Unit) {
             }
         }
 
-        if (vm.searchGroups.size > 1) {
+        if (vm.searchQuery.isBlank()) {
+            Text(
+                if (isTv) "Discover · Click any title to play best clean stream (Pick Provider while loading)" else "Discover · Tap any title to play cleanly",
+                color = TvColors.TextMuted,
+                fontSize = 12.sp,
+            )
+            if (vm.discoverLoading) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = TvColors.Accent)
+                    Text("Loading Discover catalog...", color = TvColors.TextMuted, fontSize = 14.sp)
+                }
+            } else if (vm.discoverEntries.isEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("No Discover titles match these filters.", color = TvColors.TextMuted, fontSize = 14.sp)
+                    TvFocusButton(onClick = { vm.resetSearchFilters() }) { Text("Reset filters") }
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(if (isTv) 136.dp else 104.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp, start = 6.dp, end = 6.dp),
+                ) {
+                    items(vm.discoverEntries) { entry ->
+                        val metaSub = listOfNotNull(
+                            entry.year?.toString(),
+                            entry.rating?.let { "★ %.1f".format(it) },
+                        ).joinToString(" · ")
+                        TvPosterCard(
+                            title = entry.title,
+                            posterUrl = entry.posterUrl,
+                            subtitle = metaSub.ifBlank { entry.typeName },
+                            onClick = { vm.playFromDiscover(entry) },
+                        )
+                    }
+                    if (vm.discoverHasMore) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                TvFocusButton(onClick = { vm.loadMoreDiscover() }, enabled = !vm.discoverLoadingMore) {
+                                    Text(if (vm.discoverLoadingMore) "Loading..." else "Load more", fontSize = 13.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return@Column
+        }
+
+        val filteredGroups = remember(
+            vm.searchRevision,
+            vm.searchMetaRevision,
+            vm.searchTypeFilter,
+            vm.searchGenreFilter,
+            vm.searchRatingFilter,
+            vm.searchSort,
+            vm.enabledApis.size,
+        ) { vm.filteredSearchGroups() }
+
+        if (filteredGroups.size > 1) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     FilterChipPill(
-                        label = "All (${vm.searchGroups.sumOf { it.items.size }})",
+                        label = "All (${filteredGroups.sumOf { it.items.size }})",
                         selected = selectedProvider == null,
                         onClick = { selectedProvider = null },
                     )
                 }
-                items(vm.searchGroups) { group ->
+                items(filteredGroups) { group ->
                     FilterChipPill(
                         label = "${group.provider} (${group.items.size})",
                         selected = selectedProvider == group.provider,
@@ -718,24 +905,30 @@ private fun TvSearchScreen(vm: TvViewModel, onLaunchVoice: () -> Unit) {
         if (vm.searching) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = TvColors.Accent)
-                Text("Searching ${vm.enabledApis.size} provider(s)...", color = TvColors.TextMuted, fontSize = 14.sp)
+                Text(
+                    if (vm.searchPending > 0) "Searching (${vm.searchPending} provider(s) left)..." else "Finalizing results...",
+                    color = TvColors.TextMuted,
+                    fontSize = 14.sp,
+                )
             }
-        } else if (vm.searchGroups.isEmpty() && vm.searchQuery.isNotBlank()) {
-            Text("No results for \"${vm.searchQuery}\".", color = TvColors.TextMuted, fontSize = 15.sp)
+        } else if (filteredGroups.isEmpty() && vm.searchQuery.isNotBlank()) {
+            Text("No results match \"${vm.searchQuery}\" with current filters.", color = TvColors.TextMuted, fontSize = 15.sp)
         }
 
-        val visibleGroups = if (selectedProvider == null) vm.searchGroups else vm.searchGroups.filter { it.provider == selectedProvider }
+        val visibleGroups = if (selectedProvider == null) filteredGroups else filteredGroups.filter { it.provider == selectedProvider }
         if (isTv) {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                 items(visibleGroups) { group ->
                     Text(group.provider, color = TvColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {
                         items(group.items) { item ->
+                            val meta = lookupMeta(vm.searchMeta, item.name, item.releaseYearOrNull(), item.type?.name)
+                            val sub = listOfNotNull(item.type?.name, meta?.rating?.let { "★ %.1f".format(it) }).joinToString(" · ")
                             TvPosterCard(
                                 title = item.name,
                                 posterUrl = item.posterUrl,
-                                subtitle = item.type?.name,
+                                subtitle = sub.ifBlank { null },
                                 width = 152.dp,
                                 onClick = { vm.openDetail(group.provider, item.url, item.name, item.posterUrl) },
                             )
@@ -763,14 +956,68 @@ private fun TvSearchScreen(vm: TvViewModel, onLaunchVoice: () -> Unit) {
                         }
                     }
                     items(group.items) { item ->
+                        val meta = lookupMeta(vm.searchMeta, item.name, item.releaseYearOrNull(), item.type?.name)
+                        val sub = listOfNotNull(item.type?.name, meta?.rating?.let { "★ %.1f".format(it) }).joinToString(" · ")
                         TvPosterCard(
                             title = item.name,
                             posterUrl = item.posterUrl,
-                            subtitle = item.type?.name,
+                            subtitle = sub.ifBlank { null },
                             onClick = { vm.openDetail(group.provider, item.url, item.name, item.posterUrl) },
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoverProviderPickerPanel(
+    vm: TvViewModel,
+    entry: DiscoverEntry,
+    draftUpdate: (String) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(entry.title, color = TvColors.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (vm.discoverCamOnly) "Only CAM / theatre prints found — pick a provider manually:"
+                    else if (vm.discoverHitsLoading) "Checking ${vm.discoverHitsPending} provider(s)..."
+                    else "Select a provider to open:",
+                    color = if (vm.discoverCamOnly) TvColors.AccentHover else TvColors.TextMuted,
+                    fontSize = 13.sp,
+                )
+            }
+            TvFocusButton(onClick = { vm.closeDiscoverPicker() }) { Text("Back") }
+        }
+        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (vm.discoverHits.isEmpty() && !vm.discoverHitsLoading) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("No direct matches found across enabled providers.", color = TvColors.TextMuted, fontSize = 14.sp)
+                        TvFocusButton(onClick = {
+                            vm.closeDiscoverPicker()
+                            draftUpdate(entry.title)
+                            vm.runSearch(entry.title)
+                        }, accent = true) { Text("Search all providers manually") }
+                    }
+                }
+            }
+            items(vm.discoverHits) { hit ->
+                val badge = searchQualityBadge(hit.item, entry.title)
+                val year = hit.item.releaseYearOrNull()?.toString()
+                val detail = listOfNotNull(hit.item.name, year, badge).joinToString(" · ")
+                SettingActionRow(
+                    title = hit.provider,
+                    subtitle = detail,
+                    badge = badge ?: "Open",
+                    accent = badge != "CAM",
+                    onClick = {
+                        vm.closeDiscoverPicker()
+                        vm.openDetail(hit.provider, hit.item.url, hit.item.name, hit.item.posterUrl ?: entry.posterUrl)
+                    },
+                )
             }
         }
     }
@@ -1521,36 +1768,41 @@ private fun TvSettingsScreen(vm: TvViewModel, appVersion: String, onInstallApk: 
             item { Text("Settings · Devuz $appVersion", color = TvColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
         }
 
-        if (!vm.isTvDevice) {
-            item {
-                SettingSection("Playback & History") {
-                    SettingSwitchRow(
-                        title = "Prefer 1080p Max on Phone",
-                        subtitle = "Avoids heavy 4K 10-bit HEVC drops on mobile decoders (4K remains selectable in Source).",
-                        checked = settings.prefer1080pOnPhone,
-                        onToggle = { vm.togglePrefer1080pOnPhone() },
+        val activeQualityPref = vm.effectiveQualityPreference()
+        item {
+            SettingSection("Playback & History") {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Default Stream Resolution", color = TvColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        "Pick Best (4K) for maximum sharpness, or 1080p / 720p for smoother playback & lower data usage.",
+                        color = TvColors.TextMuted,
+                        fontSize = 12.sp,
                     )
-                    HorizontalDivider(color = TvColors.Hairline, modifier = Modifier.padding(horizontal = 16.dp))
-                    SettingActionRow(
-                        title = "Clear Watch History",
-                        subtitle = "${vm.storeState.history.size} title(s) stored locally.",
-                        badge = "Clear",
-                        enabled = vm.storeState.history.isNotEmpty(),
-                        onClick = { vm.clearHistory() },
-                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val labels = listOf(
+                            QualityPreference.HIGHEST to "Best (4K)",
+                            QualityPreference.P1080 to "1080p",
+                            QualityPreference.P720 to "720p",
+                            QualityPreference.P480 to "480p",
+                            QualityPreference.LOWEST to "Data Saver",
+                        )
+                        items(labels) { (pref, label) ->
+                            FilterChipPill(
+                                label = label,
+                                selected = activeQualityPref == pref,
+                                onClick = { vm.updateDefaultQuality(pref) },
+                            )
+                        }
+                    }
                 }
-            }
-        } else {
-            item {
-                SettingSection("History") {
-                    SettingActionRow(
-                        title = "Clear Watch History",
-                        subtitle = "${vm.storeState.history.size} title(s) stored locally.",
-                        badge = "Clear",
-                        enabled = vm.storeState.history.isNotEmpty(),
-                        onClick = { vm.clearHistory() },
-                    )
-                }
+                HorizontalDivider(color = TvColors.Hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingActionRow(
+                    title = "Clear Watch History",
+                    subtitle = "${vm.storeState.history.size} title(s) stored locally.",
+                    badge = "Clear",
+                    enabled = vm.storeState.history.isNotEmpty(),
+                    onClick = { vm.clearHistory() },
+                )
             }
         }
 

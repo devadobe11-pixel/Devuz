@@ -58,7 +58,7 @@ class PlayablesTest {
     }
 
     @Test
-    fun `episode labels follow the formatter and default to turkish`() = runBlocking {
+    fun `episode labels follow the formatter and default to english`() = runBlocking {
         val api = object : MainAPI() {
             override var name = "test"
         }
@@ -68,11 +68,11 @@ class PlayablesTest {
                 newEpisode("d2") { season = 1; episode = 2 },
             )
         }
-        assertEquals(listOf("S1 B1 · Pilot", "S1 B2"), episodes.toPlayables("Dizi", TurkishEpisodeLabels).map { it.title })
-        val english = object : EpisodeLabels {
+        assertEquals(listOf("S1 E1 · Pilot", "S1 E2"), episodes.toPlayables("Dizi", EnglishEpisodeLabels).map { it.title })
+        val custom = object : EpisodeLabels {
             override fun season(n: Int) = "S$n"
-            override fun episode(n: Int) = "E$n"
+            override fun episode(n: Int) = "B$n"
         }
-        assertEquals(listOf("S1 E1 · Pilot", "S1 E2"), episodes.toPlayables("Dizi", english).map { it.title })
+        assertEquals(listOf("S1 B1 · Pilot", "S1 B2"), episodes.toPlayables("Dizi", custom).map { it.title })
     }
 }

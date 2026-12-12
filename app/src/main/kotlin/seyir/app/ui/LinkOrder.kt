@@ -1,18 +1,16 @@
 package seyir.app.ui
 
+import com.lagradost.cloudstream3.SearchQuality
+import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.utils.ExtractorLink
-import com.lagradost.cloudstream3.utils.Qualities
+import seyir.core.hls.QualityTarget
 
-/**
- * Kaynaklar penceresinde gösterilen sıra: kaliteye göre azalan, aynı adres tek kez. Oynatma
- * sırasındaki yedek kaynak geçişi de aynı sırayı izler.
- */
-fun orderedLinks(links: List<ExtractorLink>): List<ExtractorLink> =
-    links.sortedByDescending { qualityOf(it) }.distinctBy { it.url }
-
-/** Bağlantının kalitesi; eklenti vermediyse adındaki "1080p" ya da "1920x1080" kalıbından okunur. */
-fun qualityOf(link: ExtractorLink): Int {
-    if (link.quality > 0 && link.quality != Qualities.Unknown.value) return link.quality
-    val match = Regex("""(?:\d{3,4}x(\d{3,4}))|(?:\b(\d{3,4})p\b)""").find(link.name) ?: return 0
-    return (match.groupValues[1].ifEmpty { match.groupValues[2] }).toIntOrNull() ?: 0
-}
+fun orderedLinks(links: List<ExtractorLink>, target: QualityTarget = QualityTarget.Highest): List<ExtractorLink> =
+    seyir.shared.orderedLinks(links, target)
+fun qualityOf(link: ExtractorLink): Int = seyir.shared.qualityOf(link)
+internal fun isCamPrintText(text: String, ignoreTitle: String? = null): Boolean = seyir.shared.isCamPrintText(text, ignoreTitle)
+internal fun isCamQuality(quality: SearchQuality?): Boolean = seyir.shared.isCamQuality(quality)
+internal fun isCamSearchResponse(item: SearchResponse, targetTitle: String? = null): Boolean = seyir.shared.isCamSearchResponse(item, targetTitle)
+internal fun isCamLink(link: ExtractorLink): Boolean = seyir.shared.isCamLink(link)
+internal fun searchQualityRank(item: SearchResponse, targetTitle: String? = null): Int = seyir.shared.searchQualityRank(item, targetTitle)
+internal fun searchQualityBadge(item: SearchResponse, targetTitle: String? = null): String? = seyir.shared.searchQualityBadge(item, targetTitle)

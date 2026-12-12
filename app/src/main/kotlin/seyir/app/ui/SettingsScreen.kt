@@ -128,15 +128,6 @@ fun SettingsScreen(controller: AppController) {
                 SeyirButton(t.save, ::save, kind = ButtonKind.Primary, enabled = dirty)
             } }
             Column(Modifier.padding(horizontal = PageGutter).widthIn(max = 920.dp)) {
-                Section(t.sectionGeneral) {
-                    ChoiceRow(
-                        t.languageTitle,
-                        t.languageHint,
-                        options = listOf("system" to t.languageSystem, "tr" to t.languageTurkish, "en" to t.languageEnglish),
-                        selected = s.language,
-                    ) { value -> controller.updateSettings { it.copy(language = value) } }
-                }
-
                 Section(t.sectionNetwork) {
                     ToggleRow(
                         t.fragmentTitle,

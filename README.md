@@ -1,6 +1,6 @@
 # Devuz
 
-**English** · [Türkçe](README.tr.md)
+**English** · [Türkçe](README.tr.md) · **Discord:** [Join the Devuz Community](https://discord.gg/YgZBDUe8v6)
 
 > Clean desktop fork of [fatihozpolat/seyir](https://github.com/fatihozpolat/seyir) with a Minimalist Hunter Crimson theme, Windows borderless fullscreen (`F11`), expanded CloudStream `.cs3` desktop shims & `.dex` compatibility fixes, watch-history clearing, and an optional tip jar.
 
@@ -218,6 +218,7 @@ scripts/          fetch-mpv.ps1 (downloads the mpv bundled in the Windows packag
 Devuz is free, open-source software (GPL-3.0). Donations are completely optional and never forced — if this build helped you, a small tip buys me a coffee and supports updates:
 
 - **Maintainer:** [`devadobe11`](https://gitlab.com/devadobe11) (`gitlab.com/devadobe11/devuz`)
+- **Discord Community:** [discord.gg/YgZBDUe8v6](https://discord.gg/YgZBDUe8v6) (support, Watch Party rooms, beta testing)
 - **USDT (BEP-20):** `0x02fe87a21993220c9b6de6a19c6fd29c314739b3`
 - **USDT (TRC-20):** `TECtDAZ94c5yBGW2oAaUMCspRejdvkbHLZ`
 - **LTC:** `LUdxvLQvND2j6uNQZxy1dTYriVbh9GNusr`

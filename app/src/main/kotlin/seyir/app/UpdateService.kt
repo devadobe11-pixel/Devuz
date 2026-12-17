@@ -18,6 +18,8 @@ import seyir.core.AppRelease
 import seyir.core.AppUpdate
 import seyir.core.SeyirLog
 import seyir.core.UpdateIntegrity
+import seyir.core.UpdatePackage
+import seyir.core.UpdatePackageKind
 import seyir.core.UpdateVerification
 import seyir.core.net.Network
 import java.awt.Desktop
@@ -33,8 +35,8 @@ import kotlin.system.exitProcess
 
 /**
  * Checks GitLab and GitHub Releases for new Devuz releases (at startup, every 30 min while running, or manually),
- * waits until the current OS build package is attached, and on Windows downloads and verifies the `.exe`/`.msi`
- * against `SHA256SUMS-windows.txt` (plus `.sig` when present) before launching it.
+ * waits until the current OS build package is attached, and downloads/verifies the matching installer or package
+ * against its signed/published `SHA256SUMS-*` list in the background on Windows, macOS, and Linux.
  */
 class UpdateService internal constructor(
     private val scope: kotlinx.coroutines.CoroutineScope,
@@ -56,9 +58,9 @@ class UpdateService internal constructor(
     var installing by mutableStateOf(false)
         private set
 
-    /** Release shown in the bottom banner: waits until Windows installers are downloaded and verified. */
+    /** Release shown in the bottom banner: waits until platform packages are downloaded and verified. */
     val ready: AppRelease?
-        get() = available?.takeIf { AppUpdate.installerFor(it) == null || readyVersion == it.version }
+        get() = available?.takeIf { AppUpdate.packageFor(it) == null || readyVersion == it.version }
 
     private var dismissedVersion by mutableStateOf<String?>(null)
     @Volatile
@@ -81,8 +83,9 @@ class UpdateService internal constructor(
     internal var checkIntervalMs: Long = CHECK_INTERVAL_MS
     internal var httpClientFactory: () -> OkHttpClient = { Network.client.newBuilder().callTimeout(60, TimeUnit.SECONDS).build() }
     internal var autoStage: Boolean = true
-    internal var updateCacheDir: File = File(AppDirs.data, "cache/update")
-    internal var installerLauncher: (File) -> Unit = ::launchSilentInstaller
+    private val defaultCacheDir: File = File(AppDirs.data, "cache/update")
+    internal var updateCacheDir: File = defaultCacheDir
+    internal var installerLauncher: ((File) -> Unit)? = null
     internal var exitApp: () -> Unit = { exitProcess(0) }
 
     private val mapper = jacksonObjectMapper()
@@ -162,9 +165,9 @@ class UpdateService internal constructor(
                     if (readyVersion != readyRelease.version) clearStaged()
                     available = readyRelease
                     if (manual) dismissedVersion = null
-                    val installer = AppUpdate.installerFor(readyRelease)
+                    val pkg = AppUpdate.packageFor(readyRelease)
                     when {
-                        installer == null -> t.releaseAnnounced(readyRelease.version)
+                        pkg == null -> t.releaseAnnounced(readyRelease.version)
                         readyVersion == readyRelease.version -> t.releaseReady(readyRelease.version)
                         else -> {
                             if (autoCheckEnabled() || manual) startStaging(readyRelease)
@@ -247,33 +250,34 @@ class UpdateService internal constructor(
         throw firstError ?: IllegalStateException("No update source")
     }
 
-    /** Downloads (or reuses cached) Windows installer for [release] and verifies its SHA-256 (+ signature if present). */
+    /** Downloads (or reuses cached) OS package for [release] and verifies its SHA-256 (+ signature if present). */
     internal suspend fun stageNow(release: AppRelease): File {
-        val installer = AppUpdate.installerFor(release) ?: throw IllegalStateException("No Windows installer")
-        val safeName = File(installer.key).name
-        check(safeName == installer.key && !safeName.contains('/') && !safeName.contains('\\')) { "Geçersiz dosya adı: ${installer.key}" }
+        val pkg = AppUpdate.packageFor(release) ?: throw IllegalStateException("No platform update package")
+        val safeName = File(pkg.name).name
+        check(safeName == pkg.name && !safeName.contains('/') && !safeName.contains('\\')) { "Geçersiz dosya adı: ${pkg.name}" }
 
         val t = I18n.current
-        val sumsEntry = AppUpdate.checksumAssetFor(release)
-            ?: throw VerificationRefused(t.updateAssetMissing("SHA256SUMS-windows.txt"))
+        val sumsEntry = AppUpdate.checksumAssetFor(release, pkg.kind)
+            ?: throw VerificationRefused(t.updateAssetMissing("SHA256SUMS"))
         val sums = downloadSmall(sumsEntry.value, MAX_SUMS_BYTES)
         val sigUrl = release.assets[UpdateIntegrity.SIGNATURE_ASSET]?.takeIf { sumsEntry.key == UpdateIntegrity.SUMS_ASSET }
         val signature = sigUrl?.let { downloadSmall(it, MAX_SIGNATURE_BYTES) }
 
-        val dir = updateCacheDir.apply { mkdirs() }
+        val dir = cacheDirFor(pkg.kind).apply { mkdirs() }
         val target = File(dir, safeName)
-        if (target.isFile && verifyInstaller(target, sums, signature, installer.key, sumsEntry.key) == UpdateVerification.Ok) {
+        if (target.isFile && verifyInstaller(target, sums, signature, pkg.name, sumsEntry.key) == UpdateVerification.Ok) {
+            pruneOldUpdateFiles(dir, safeName)
             readyFile = target
             readyVersion = release.version
             return target
         }
 
         val part = File(dir, "$safeName.part")
-        client().newBuilder().callTimeout(30, TimeUnit.MINUTES).build().newCall(assetRequest(installer.value)).execute().use { response ->
+        client().newBuilder().callTimeout(30, TimeUnit.MINUTES).build().newCall(assetRequest(pkg.url)).execute().use { response ->
             check(response.isSuccessful) { "HTTP ${response.code}" }
             response.body.byteStream().use { input -> part.outputStream().use { input.copyTo(it) } }
         }
-        val verdict = verifyInstaller(part, sums, signature, installer.key, sumsEntry.key)
+        val verdict = verifyInstaller(part, sums, signature, pkg.name, sumsEntry.key)
         if (verdict != UpdateVerification.Ok) {
             part.delete()
             SeyirLog.w(TAG, "Güncelleme doğrulanamadı: $verdict")
@@ -281,9 +285,24 @@ class UpdateService internal constructor(
         }
         target.delete()
         check(part.renameTo(target)) { "Dosya yeniden adlandırılamadı: $part" }
+        pruneOldUpdateFiles(dir, safeName)
         readyFile = target
         readyVersion = release.version
         return target
+    }
+
+    private fun cacheDirFor(kind: UpdatePackageKind): File =
+        if (kind == UpdatePackageKind.LINUX_FLATPAK && updateCacheDir === defaultCacheDir) {
+            // Host Software/Discover needs access to xdg-download rather than sandboxed app-data.
+            File(System.getProperty("user.home"), "Downloads/Devuz")
+        } else {
+            updateCacheDir
+        }
+
+    private fun pruneOldUpdateFiles(dir: File, keepName: String) {
+        dir.listFiles()?.forEach { f ->
+            if (f.isFile && f.name != keepName && f.name != "$keepName.part") f.delete()
+        }
     }
 
     private fun verifyInstaller(file: File, sums: ByteArray, signature: ByteArray?, name: String, sumsAsset: String): UpdateVerification {
@@ -295,14 +314,20 @@ class UpdateService internal constructor(
         }
     }
 
+    fun willSelfRestart(release: AppRelease): Boolean = when (AppUpdate.packageFor(release)?.kind) {
+        UpdatePackageKind.WINDOWS_INSTALLER -> true
+        UpdatePackageKind.LINUX_TARBALL -> writableLinuxAppDir() != null
+        else -> false
+    }
+
     /**
-     * Launches the verified Windows installer silently after Devuz exits and restarts Devuz afterward;
-     * on macOS/Linux opens the release page instead.
+     * Installs or opens the verified update package for the current OS (silent relaunch on Windows /
+     * writable Linux tarball; native package/DMG/Flatpak handoff on macOS & distro packages).
      */
     fun install(onError: (String) -> Unit) {
         val release = available ?: return
-        val installer = AppUpdate.installerFor(release)
-        if (installer == null) {
+        val pkg = AppUpdate.packageFor(release)
+        if (pkg == null) {
             if (UrlPolicy.isSecureRemote(release.pageUrl)) {
                 runCatching { Desktop.getDesktop().browse(URI(release.pageUrl)) }
                     .onFailure { onError(I18n.current.browserNotFound) }
@@ -314,16 +339,107 @@ class UpdateService internal constructor(
         scope.launch(Dispatchers.IO) {
             runCatching {
                 val target = readyFile?.takeIf { readyVersion == release.version && it.isFile } ?: stageWithFallback(release)
-                SeyirLog.i(TAG, "Kurulum doğrulandı, sessiz güncelleme başlatılıyor: $target")
-                installerLauncher(target)
-                onShutdown()
-                exitApp()
+                val activePkg = AppUpdate.packageFor(available ?: release) ?: pkg
+                SeyirLog.i(TAG, "Kurulum doğrulandı, güncelleme başlatılıyor: $target (${activePkg.kind})")
+                val customLauncher = installerLauncher
+                if (customLauncher != null) {
+                    customLauncher(target)
+                    onShutdown()
+                    exitApp()
+                } else if (launchPlatformUpdate(target, activePkg)) {
+                    onShutdown()
+                    exitApp()
+                } else {
+                    installing = false
+                }
             }.onFailure {
                 SeyirLog.w(TAG, "Güncelleme kurulamadı", it)
                 installing = false
                 onError(if (it is VerificationRefused) it.message.orEmpty() else I18n.current.updateDownloadFailed(it.message))
             }
         }
+    }
+
+    private fun launchPlatformUpdate(target: File, pkg: UpdatePackage): Boolean = when (pkg.kind) {
+        UpdatePackageKind.WINDOWS_INSTALLER -> {
+            launchSilentInstaller(target)
+            true
+        }
+        UpdatePackageKind.MACOS_DMG -> {
+            ProcessBuilder("open", target.absolutePath).start()
+            false
+        }
+        UpdatePackageKind.LINUX_FLATPAK -> {
+            xdgOpen(target)
+            false
+        }
+        UpdatePackageKind.LINUX_DEB -> launchPrivilegedLinuxPackage(target, listOf("apt-get", "install", "-y", "--reinstall", target.absolutePath))
+        UpdatePackageKind.LINUX_RPM -> launchPrivilegedLinuxPackage(
+            target,
+            if (File("/usr/bin/dnf").isFile) listOf("dnf", "install", "-y", target.absolutePath)
+            else listOf("rpm", "-Uvh", target.absolutePath),
+        )
+        UpdatePackageKind.LINUX_TARBALL -> {
+            val installDir = writableLinuxAppDir()
+            if (installDir != null) {
+                launchLinuxTarballSwap(target, installDir)
+                true
+            } else {
+                xdgOpen(target.parentFile ?: target)
+                false
+            }
+        }
+        UpdatePackageKind.ANDROID_APK -> false
+    }
+
+    private fun launchPrivilegedLinuxPackage(target: File, installCmd: List<String>): Boolean {
+        val pkexec = listOf("/usr/bin/pkexec", "/bin/pkexec").firstOrNull { File(it).canExecute() }
+        if (pkexec != null) {
+            runCatching {
+                ProcessBuilder(listOf(pkexec) + installCmd)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start()
+                return false
+            }
+        }
+        xdgOpen(target.parentFile ?: target)
+        return false
+    }
+
+    private fun xdgOpen(path: File) {
+        runCatching {
+            ProcessBuilder("xdg-open", path.absolutePath)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start()
+        }.getOrElse {
+            Desktop.getDesktop().open(path)
+        }
+    }
+
+    private fun launchLinuxTarballSwap(tarball: File, installDir: File) {
+        val pid = ProcessHandle.current().pid()
+        val exe = ProcessHandle.current().info().command().orElse(null)
+        fun shQuote(v: String) = "'" + v.replace("'", "'\"'\"'") + "'"
+        val script = buildString {
+            append("while kill -0 $pid 2>/dev/null; do sleep 0.3; done; ")
+            append("tar -xzf ${shQuote(tarball.absolutePath)} --strip-components=1 -C ${shQuote(installDir.absolutePath)} ")
+            if (!exe.isNullOrBlank()) {
+                append("&& nohup ${shQuote(exe)} >/dev/null 2>&1 &")
+            }
+        }
+        ProcessBuilder("/bin/sh", "-c", script)
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+            .redirectError(ProcessBuilder.Redirect.DISCARD)
+            .start()
+    }
+
+    private fun writableLinuxAppDir(): File? {
+        val cmd = ProcessHandle.current().info().command().orElse(null)?.let(::File) ?: return null
+        val binDir = cmd.parentFile ?: return null
+        val appDir = if (binDir.name == "bin") binDir.parentFile else return null
+        return appDir?.takeIf { java.nio.file.Files.isWritable(it.toPath()) }
     }
 
     private fun launchSilentInstaller(target: File) {

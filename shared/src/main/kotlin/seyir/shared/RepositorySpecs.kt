@@ -29,6 +29,20 @@ data class PluginRepository(
 object RepositorySpecs {
     const val CLOUDSTREAM_REPO_SCHEME = "cloudstreamrepo://"
     const val SHORTCODE_BASE_URL = "https://cutt.ly"
+    const val MEGA_PROVIDER_NOTICE =
+        "MegaProvider is a CloudStream Android meta-plugin that imports ~40 community repos on startup and isn't supported in Devuz. Add the specific repositories you want directly instead."
+    private val META_REPO_CLASSES = setOf(
+        "com.lagradost.cloudstream3.plugins.Repository",
+        "com.lagradost.cloudstream3.plugins.RepositoryManager",
+        "com.lagradost.cloudstream3.ui.settings.extensions.RepositoryData",
+    )
+
+    fun unsupportedMetaPluginReason(internalName: String?, missingClasses: Collection<String> = emptyList()): String? {
+        if (internalName.equals("MegaProvider", ignoreCase = true) || missingClasses.any { it in META_REPO_CLASSES }) {
+            return MEGA_PROVIDER_NOTICE
+        }
+        return null
+    }
     private val SHORTCODE_PATTERN = Regex("^[A-Za-z0-9_-]+$")
     private val WINDOWS_DRIVE = Regex("^[A-Za-z]:[\\\\/]")
     private val SHA256_HEX = Regex("^[0-9a-fA-F]{64}$")

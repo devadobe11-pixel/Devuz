@@ -540,6 +540,7 @@ internal class MpvHost(
                 is ControlCommand.SetMuted -> client.request(listOf("set_property", "mute", command.muted))
                 is ControlCommand.SetSpeed -> client.request(listOf("set_property", "speed", command.speed))
                 is ControlCommand.SelectSubtitle -> client.request(listOf("set_property", "sid", command.id ?: "no"))
+                is ControlCommand.AddSubtitle -> client.request(listOf("sub-add", command.path, "select", command.title))
                 is ControlCommand.SelectAudio -> client.request(listOf("set_property", "aid", command.id))
                 is ControlCommand.SelectQuality -> switchQuality(client, command.editionId)
                 is ControlCommand.SetSubtitleMargin -> client.request(listOf("set_property", "sub-margin-y", command.margin))

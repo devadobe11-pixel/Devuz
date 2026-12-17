@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
@@ -41,8 +44,9 @@ object TvUsagePing {
 
 class TvUpdateService(private val context: Context, private val client: OkHttpClient, val currentVersion: String) {
     private val mapper = jacksonObjectMapper()
+    private val updateDir: File get() = File(context.cacheDir, "update")
 
-    suspend fun checkLatest(): AppRelease? = withContext(Dispatchers.IO) {
+    suspend fun checkLatestReleases(): List<AppRelease> = withContext(Dispatchers.IO) {
         val includePre = AppUpdate.isPrerelease(currentVersion)
         val project = URLEncoder.encode(GITLAB_REPO, "UTF-8")
         val feeds = listOf(
@@ -58,25 +62,46 @@ class TvUpdateService(private val context: Context, private val client: OkHttpCl
                 }
             }.getOrNull()
         }
-        candidates
             .filter { AppUpdate.isNewer(it.version, currentVersion) && AppUpdate.androidApkFor(it) != null }
-            .maxWithOrNull { a, b ->
+            .sortedWith { a, b ->
                 when {
-                    AppUpdate.isNewer(a.version, b.version) -> 1
-                    AppUpdate.isNewer(b.version, a.version) -> -1
+                    AppUpdate.isNewer(a.version, b.version) -> -1
+                    AppUpdate.isNewer(b.version, a.version) -> 1
                     else -> 0
                 }
             }
+        val newestVersion = candidates.firstOrNull()?.version
+        if (newestVersion == null) pruneUpdateCache(keepName = null)
+        candidates.filter { it.version == newestVersion }
+    }
+
+    suspend fun checkLatest(): AppRelease? = checkLatestReleases().firstOrNull()
+
+    suspend fun stageWithFallback(candidates: List<AppRelease>): File = withContext(Dispatchers.IO) {
+        var firstError: Throwable? = null
+        for (release in candidates) {
+            val result = runCatching { downloadAndVerifyApk(release) }
+            if (result.isSuccess) return@withContext result.getOrThrow()
+            val err = result.exceptionOrNull()
+            if (firstError == null) firstError = err
+            Log.w(TAG, "Update source failed for ${release.version}: ${err?.message}")
+        }
+        throw firstError ?: IllegalStateException("No Android APK update source")
     }
 
     suspend fun downloadAndVerifyApk(release: AppRelease): File = withContext(Dispatchers.IO) {
         val apkEntry = AppUpdate.androidApkFor(release) ?: error("No Android APK in ${release.version}")
         val sumsEntry = AppUpdate.checksumAssetFor(release, android = true) ?: error("Missing SHA256SUMS-android.txt")
         val sums = downloadBytes(sumsEntry.value)
-        val updateDir = File(context.cacheDir, "update").apply { mkdirs() }
-        val target = File(updateDir, File(apkEntry.key).name)
-        val part = File(updateDir, "${target.name}.part")
+        val dir = updateDir.apply { mkdirs() }
+        val safeName = File(apkEntry.key).name
+        val target = File(dir, safeName)
+        if (target.isFile && UpdateIntegrity.verifyListedHash(sums, apkEntry.key, UpdateIntegrity.sha256Hex(target), sumsEntry.key) == UpdateVerification.Ok) {
+            pruneUpdateCache(safeName)
+            return@withContext target
+        }
 
+        val part = File(dir, "$safeName.part")
         val req = Request.Builder().url(apkEntry.value).apply {
             if (apkEntry.value.contains("://api.github.com/", ignoreCase = true)) header("Accept", "application/octet-stream")
         }.build()
@@ -88,8 +113,22 @@ class TvUpdateService(private val context: Context, private val client: OkHttpCl
         check(verdict == UpdateVerification.Ok) { "Update verification failed: $verdict" }
         target.delete()
         check(part.renameTo(target)) { "Could not stage APK" }
+        pruneUpdateCache(safeName)
         target
     }
+
+    private fun pruneUpdateCache(keepName: String?) {
+        updateDir.listFiles()?.forEach { f ->
+            if (f.isFile && (keepName == null || (f.name != keepName && f.name != "$keepName.part"))) f.delete()
+        }
+    }
+
+    fun canRequestPackageInstalls(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
+
+    fun manageUnknownSourcesIntent(): Intent =
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun installApkIntent(apk: File): Intent {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
@@ -110,6 +149,7 @@ class TvUpdateService(private val context: Context, private val client: OkHttpCl
     }
 
     companion object {
+        private const val TAG = "TvUpdateService"
         private const val GITLAB_REPO = "devadobe11/devuz"
         private const val GITHUB_REPO = "devadobe11-pixel/Devuz"
 

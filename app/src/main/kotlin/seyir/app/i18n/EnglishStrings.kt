@@ -287,7 +287,7 @@ object EnglishStrings : UiStrings() {
     override fun lastErrorLabel(error: String) = "Last error: $error"
     override val removePlugin = "Remove plugin"
     override fun pluginInstallFailed(name: String, reason: String?) = "Couldn't install $name: $reason"
-    override val repoPlaceholder = "Shortcode (e.g. megarepo, 3737), github.com/user/repo, …/repo.json, or .jar / .cs3"
+    override val repoPlaceholder = "Shortcode (e.g. 3737), github.com/user/repo, …/repo.json, or .jar / .cs3"
     override val add = "Add"
     override val pluginsRunCodeWarning = "Plugins run code on this computer; only add repositories you trust."
     override val noRepos = "No repositories added"

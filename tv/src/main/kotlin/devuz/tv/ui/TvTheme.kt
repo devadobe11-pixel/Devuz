@@ -48,18 +48,20 @@ import coil3.compose.AsyncImage
 val LocalIsTv = compositionLocalOf { false }
 
 object TvColors {
-    val Background = Color(0xFF0B0B0E)
-    val Surface = Color(0xFF141419)
-    val SurfaceHigh = Color(0xFF1E1E25)
-    val SurfaceHover = Color(0xFF282830)
-    val Outline = Color(0xFF2D2D36)
-    val Hairline = Color(0x14FFFFFF)
-    val Text = Color(0xFFF3F2F5)
-    val TextSecondary = Color(0xFFC4C4CC)
-    val TextMuted = Color(0xFF8C8D97)
-    val Accent = Color(0xFFB83236)
-    val AccentHover = Color(0xFFCC3B40)
-    val OnAccent = Color(0xFFFAF7F5)
+    val Background = Color(0xFF0E090B)
+    val Surface = Color(0xFF181013)
+    val SurfaceHigh = Color(0xFF23171B)
+    val SurfaceHover = Color(0xFF2E1F25)
+    val Outline = Color(0xFF452E37)
+    val Hairline = Color(0x1EFFFFFF)
+    val Text = Color(0xFFF6F4F5)
+    val TextSecondary = Color(0xFFD1C7CB)
+    val TextMuted = Color(0xFF97898F)
+    val Accent = Color(0xFFE05263)
+    val AccentHover = Color(0xFFEC6B7B)
+    val OnAccent = Color(0xFFFFFFFF)
+    val PrimarySurface = Color(0xFFF6F3F4)
+    val OnPrimarySurface = Color(0xFF10090C)
     val Success = Color(0xFF4CC38A)
     val Danger = Color(0xFFFF7A70)
 }
@@ -104,47 +106,54 @@ fun TvFocusButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val isPrimary = !danger && (accent || selected)
     val container = when {
         danger -> Color(0xFF47181A)
-        accent || selected -> TvColors.Accent
+        isPrimary -> TvColors.PrimarySurface
         else -> TvColors.SurfaceHigh
     }
     val focused = when {
         danger -> Color(0xFF6B2225)
-        else -> TvColors.AccentHover
+        else -> Color.White
     }
+    val containerText = when {
+        !enabled -> TvColors.TextMuted
+        isPrimary -> TvColors.OnPrimarySurface
+        else -> TvColors.Text
+    }
+    val shape = if (danger) RoundedCornerShape(12.dp) else RoundedCornerShape(50)
     if (LocalIsTv.current) {
         Surface(
             onClick = onClick,
             enabled = enabled,
             modifier = modifier,
-            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+            shape = ClickableSurfaceDefaults.shape(shape),
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = container,
-                contentColor = TvColors.OnAccent,
+                contentColor = containerText,
                 focusedContainerColor = focused,
-                focusedContentColor = TvColors.OnAccent,
+                focusedContentColor = if (danger) TvColors.Text else TvColors.OnPrimarySurface,
                 pressedContainerColor = focused,
             ),
             border = ClickableSurfaceDefaults.border(
-                border = Border(BorderStroke(1.dp, if (selected) TvColors.Accent else TvColors.Outline)),
-                focusedBorder = Border(BorderStroke(2.5.dp, TvColors.Text)),
+                border = Border(BorderStroke(1.dp, if (isPrimary) Color.Transparent else TvColors.Hairline)),
+                focusedBorder = Border(BorderStroke(2.5.dp, Color.White)),
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.045f),
         ) {
             Box(modifier = Modifier.padding(contentPadding), contentAlignment = Alignment.Center, content = content)
         }
     } else {
-        val textColor = if (enabled) TvColors.OnAccent else TvColors.TextMuted
         M3Surface(
             onClick = onClick,
             enabled = enabled,
             modifier = modifier,
-            shape = RoundedCornerShape(10.dp),
+            shape = shape,
             color = container,
-            contentColor = textColor,
+            contentColor = containerText,
+            border = if (isPrimary || danger) null else BorderStroke(1.dp, TvColors.Hairline),
         ) {
-            CompositionLocalProvider(TvLocalContentColor provides textColor) {
+            CompositionLocalProvider(TvLocalContentColor provides containerText) {
                 Box(modifier = Modifier.padding(contentPadding), contentAlignment = Alignment.Center, content = content)
             }
         }
@@ -171,14 +180,14 @@ fun FilterChipPill(
         M3Surface(
             onClick = onClick,
             modifier = modifier,
-            shape = RoundedCornerShape(20.dp),
-            color = if (selected) TvColors.Accent else TvColors.Surface,
-            contentColor = if (selected) TvColors.OnAccent else TvColors.TextSecondary,
+            shape = RoundedCornerShape(50),
+            color = if (selected) TvColors.PrimarySurface else TvColors.SurfaceHigh,
+            contentColor = if (selected) TvColors.OnPrimarySurface else TvColors.TextSecondary,
             border = if (selected) null else BorderStroke(1.dp, TvColors.Hairline),
         ) {
             Text(
                 text = label,
-                color = if (selected) TvColors.OnAccent else TvColors.TextSecondary,
+                color = if (selected) TvColors.OnPrimarySurface else TvColors.TextSecondary,
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,

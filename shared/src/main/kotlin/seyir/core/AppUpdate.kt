@@ -5,6 +5,24 @@ import java.io.File
 import java.security.MessageDigest
 import java.security.PublicKey
 
+/** Installable release package kinds supported for background download and verification. */
+enum class UpdatePackageKind {
+    WINDOWS_INSTALLER,
+    MACOS_DMG,
+    LINUX_FLATPAK,
+    LINUX_DEB,
+    LINUX_RPM,
+    LINUX_TARBALL,
+    ANDROID_APK,
+}
+
+/** Verified package asset selected for the current OS/architecture. */
+data class UpdatePackage(
+    val name: String,
+    val url: String,
+    val kind: UpdatePackageKind,
+)
+
 /** GitHub Releases'taki bir sürüm ve indirilebilir dosyaları. */
 data class AppRelease(
     val version: String,
@@ -102,6 +120,46 @@ object AppUpdate {
         else release.assets.entries.firstOrNull { it.key.endsWith(".msi", ignoreCase = true) }
             ?: release.assets.entries.firstOrNull { it.key.endsWith(".exe", ignoreCase = true) }
 
+    /** Picks the downloadable package for the host OS/arch/Linux packaging format. */
+    fun packageFor(
+        release: AppRelease,
+        osName: String = System.getProperty("os.name").orEmpty(),
+        osArch: String = System.getProperty("os.arch").orEmpty(),
+        preferredLinuxKind: UpdatePackageKind? = null,
+    ): UpdatePackage? {
+        val entries = release.assets.entries
+        return when {
+            osName.contains("win", ignoreCase = true) -> installerFor(release, windows = true)?.let {
+                UpdatePackage(it.key, it.value, UpdatePackageKind.WINDOWS_INSTALLER)
+            }
+            osName.contains("android", ignoreCase = true) -> androidApkFor(release)?.let {
+                UpdatePackage(it.key, it.value, UpdatePackageKind.ANDROID_APK)
+            }
+            osName.contains("mac", ignoreCase = true) || osName.contains("darwin", ignoreCase = true) -> {
+                val wantArm = osArch.contains("aarch64", ignoreCase = true) || osArch.contains("arm64", ignoreCase = true)
+                val suffix = if (wantArm) "-arm64.dmg" else "-x64.dmg"
+                val picked = entries.firstOrNull { it.key.endsWith(suffix, ignoreCase = true) }
+                    ?: entries.firstOrNull { it.key.endsWith(".dmg", ignoreCase = true) }
+                picked?.let { UpdatePackage(it.key, it.value, UpdatePackageKind.MACOS_DMG) }
+            }
+            else -> {
+                val linuxKind = preferredLinuxKind ?: detectLinuxPackageKind()
+                val order = listOfNotNull(
+                    linuxKind,
+                    UpdatePackageKind.LINUX_DEB,
+                    UpdatePackageKind.LINUX_RPM,
+                    UpdatePackageKind.LINUX_FLATPAK,
+                    UpdatePackageKind.LINUX_TARBALL,
+                ).distinct()
+                order.firstNotNullOfOrNull { kind ->
+                    val ext = linuxExtension(kind) ?: return@firstNotNullOfOrNull null
+                    entries.firstOrNull { it.key.endsWith(ext, ignoreCase = true) }
+                        ?.let { UpdatePackage(it.key, it.value, kind) }
+                }
+            }
+        }
+    }
+
     /** Android APK asset for mobile and TV in-app update checks. */
     fun androidApkFor(release: AppRelease): Map.Entry<String, String>? =
         release.assets.entries.firstOrNull { it.key.equals("Devuz.apk", ignoreCase = true) }
@@ -113,21 +171,60 @@ object AppUpdate {
         return when {
             osName.contains("win", ignoreCase = true) -> installerFor(release, windows = true) != null
             osName.contains("android", ignoreCase = true) -> androidApkFor(release) != null
-            osName.contains("mac", ignoreCase = true) -> keys.any { it.endsWith(".dmg", ignoreCase = true) }
+            osName.contains("mac", ignoreCase = true) || osName.contains("darwin", ignoreCase = true) ->
+                keys.any { it.endsWith(".dmg", ignoreCase = true) }
             else -> keys.any { key -> LINUX_ASSET_EXTENSIONS.any { key.endsWith(it, ignoreCase = true) } }
         }
     }
 
+    /** Checksum list asset attached alongside the given package [kind]. */
+    fun checksumAssetFor(release: AppRelease, kind: UpdatePackageKind): Map.Entry<String, String>? =
+        when (kind) {
+            UpdatePackageKind.ANDROID_APK ->
+                release.assets.entries.firstOrNull { it.key == ANDROID_SUMS_ASSET }
+                    ?: release.assets.entries.firstOrNull { it.key == ANDROID_TV_SUMS_ASSET }
+                    ?: release.assets.entries.firstOrNull { it.key == UpdateIntegrity.SUMS_ASSET }
+            UpdatePackageKind.WINDOWS_INSTALLER ->
+                release.assets.entries.firstOrNull { it.key == WINDOWS_SUMS_ASSET }
+                    ?: release.assets.entries.firstOrNull { it.key == UpdateIntegrity.SUMS_ASSET }
+            UpdatePackageKind.MACOS_DMG ->
+                release.assets.entries.firstOrNull { it.key == MACOS_SUMS_ASSET }
+                    ?: release.assets.entries.firstOrNull { it.key == UpdateIntegrity.SUMS_ASSET }
+            UpdatePackageKind.LINUX_FLATPAK ->
+                release.assets.entries.firstOrNull { it.key == FLATPAK_SUMS_ASSET }
+                    ?: release.assets.entries.firstOrNull { it.key == LINUX_SUMS_ASSET }
+                    ?: release.assets.entries.firstOrNull { it.key == UpdateIntegrity.SUMS_ASSET }
+            UpdatePackageKind.LINUX_DEB, UpdatePackageKind.LINUX_RPM, UpdatePackageKind.LINUX_TARBALL ->
+                release.assets.entries.firstOrNull { it.key == LINUX_SUMS_ASSET }
+                    ?: release.assets.entries.firstOrNull { it.key == UpdateIntegrity.SUMS_ASSET }
+        }
+
     /** Checksum list asset attached alongside Windows or Android installers. */
     fun checksumAssetFor(release: AppRelease, android: Boolean = false): Map.Entry<String, String>? =
-        if (android) {
-            release.assets.entries.firstOrNull { it.key == ANDROID_SUMS_ASSET }
-                ?: release.assets.entries.firstOrNull { it.key == ANDROID_TV_SUMS_ASSET }
-                ?: release.assets.entries.firstOrNull { it.key == UpdateIntegrity.SUMS_ASSET }
-        } else {
-            release.assets.entries.firstOrNull { it.key == WINDOWS_SUMS_ASSET }
-                ?: release.assets.entries.firstOrNull { it.key == UpdateIntegrity.SUMS_ASSET }
-        }
+        checksumAssetFor(release, if (android) UpdatePackageKind.ANDROID_APK else UpdatePackageKind.WINDOWS_INSTALLER)
+
+    fun detectLinuxPackageKind(): UpdatePackageKind = when {
+        File("/.flatpak-info").isFile -> UpdatePackageKind.LINUX_FLATPAK
+        File("/var/lib/dpkg/info/devuz.list").isFile -> UpdatePackageKind.LINUX_DEB
+        commandSucceeds("rpm", "-q", "devuz") -> UpdatePackageKind.LINUX_RPM
+        else -> UpdatePackageKind.LINUX_TARBALL
+    }
+
+    private fun linuxExtension(kind: UpdatePackageKind): String? = when (kind) {
+        UpdatePackageKind.LINUX_FLATPAK -> ".flatpak"
+        UpdatePackageKind.LINUX_DEB -> ".deb"
+        UpdatePackageKind.LINUX_RPM -> ".rpm"
+        UpdatePackageKind.LINUX_TARBALL -> ".tar.gz"
+        else -> null
+    }
+
+    private fun commandSucceeds(vararg cmd: String): Boolean = runCatching {
+        val proc = ProcessBuilder(*cmd)
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+            .redirectError(ProcessBuilder.Redirect.DISCARD)
+            .start()
+        proc.waitFor() == 0
+    }.getOrDefault(false)
 
     private fun isWindowsHost(): Boolean =
         System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
@@ -135,6 +232,9 @@ object AppUpdate {
     private const val WINDOWS_SUMS_ASSET = "SHA256SUMS-windows.txt"
     const val ANDROID_SUMS_ASSET = "SHA256SUMS-android.txt"
     private const val ANDROID_TV_SUMS_ASSET = "SHA256SUMS-android-tv.txt"
+    private const val MACOS_SUMS_ASSET = "SHA256SUMS-macos.txt"
+    private const val LINUX_SUMS_ASSET = "SHA256SUMS-linux.txt"
+    private const val FLATPAK_SUMS_ASSET = "SHA256SUMS-flatpak.txt"
     private val LINUX_ASSET_EXTENSIONS = listOf(".deb", ".rpm", ".flatpak", ".AppImage", ".tar.gz")
 }
 

@@ -93,6 +93,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
 import androidx.compose.ui.awt.ComposeDialog
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.awt.SwingPanel
@@ -394,6 +395,10 @@ private fun PlayerControlsLayer(
             .pointerHoverIcon(if (visible) PointerIcon.Default else HiddenCursor)
             .onPointerEvent(PointerEventType.Move) { pointerActivity++ }
             .onPointerEvent(PointerEventType.Enter) { pointerActivity++ }
+            .onPointerEvent(PointerEventType.Exit) {
+                hoveringBars = false
+                idle = true
+            }
             .onPointerEvent(PointerEventType.Press) { if (!wp.chatOpen && !owner.isActive) owner.toFront() }
             .onPointerEvent(PointerEventType.Scroll) { event ->
                 val dy = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
@@ -418,13 +423,13 @@ private fun PlayerControlsLayer(
     ) {
         // Denetimler görünürken üstte ve altta siyaha doğru koyulaşan geçiş: açık renkli sahnelerde de başlık ve
         // çubuk okunur. Yalnız boya; fare olaylarını almaz
-        AnimatedVisibility(visible, Modifier.fillMaxSize(), enter = fadeIn(tween(200)), exit = fadeOut(tween(320))) {
+        AnimatedVisibility(visible, Modifier.fillMaxSize(), enter = fadeIn(tween(220)), exit = fadeOut(tween(340))) {
             Box(Modifier.fillMaxSize()) {
                 Box(
                     Modifier.align(Alignment.TopCenter).fillMaxWidth().height(TOP_SCRIM_HEIGHT).background(
                         Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.82f),
-                            0.45f to Color.Black.copy(alpha = 0.48f),
+                            0f to Color.Black.copy(alpha = 0.72f),
+                            0.5f to Color.Black.copy(alpha = 0.32f),
                             1f to Color.Transparent,
                         ),
                     ),
@@ -433,8 +438,8 @@ private fun PlayerControlsLayer(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(BOTTOM_SCRIM_HEIGHT).background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
-                            0.45f to Color.Black.copy(alpha = 0.5f),
-                            1f to Color.Black.copy(alpha = 0.9f),
+                            0.45f to Color.Black.copy(alpha = 0.38f),
+                            1f to Color.Black.copy(alpha = 0.82f),
                         ),
                     ),
                 )
@@ -445,32 +450,48 @@ private fun PlayerControlsLayer(
         AnimatedVisibility(
             visible,
             Modifier.align(Alignment.TopCenter),
-            enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { -it / 3 },
-            exit = fadeOut(tween(240)) + slideOutVertically(tween(240)) { -it / 3 },
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it / 4 },
+            exit = fadeOut(tween(240)) + slideOutVertically(tween(240)) { -it / 4 },
         ) {
             TopBar(controller, player, onBack = { controller.playback.stop() }, onHover = { hoveringBars = it })
         }
 
-        // Ortada: hazırlanırken/önbellek beklenirken dönen gösterge, dokununca oynat/duraklat işareti
+        // Ortada: hazırlanırken/önbellek beklenirken dönen gösterge, hazır olduğunda Apple TV yüzen orta denetimler
         if (busy || state.buffering) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(Modifier.size(52.dp), color = SeyirColors.accent, strokeWidth = 4.dp, trackColor = Color.White.copy(alpha = 0.12f))
+                CircularProgressIndicator(Modifier.size(48.dp), color = Color.White, strokeWidth = 3.5.dp, trackColor = Color.White.copy(alpha = 0.16f))
                 if (player.preparing) {
                     Spacer(Modifier.height(16.dp))
-                    Text(t.playerPreparing, style = MaterialTheme.typography.bodyMedium, color = SeyirColors.textSecondary)
+                    Text(t.playerPreparing, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
                 }
             }
+        }
+        AnimatedVisibility(
+            visible && !busy && !state.buffering && !locked && menu == null && !wp.chatOpen,
+            Modifier.align(Alignment.Center),
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(220)),
+        ) {
+            CenterTransport(
+                paused = state.paused,
+                playLabel = if (state.paused) t.play else t.pause,
+                backLabel = t.seekBack10,
+                forwardLabel = t.playerForward10,
+                onTogglePlay = { controls?.togglePause() },
+                onBack10 = { controls?.seekBy(-LARGE_SEEK_S) },
+                onForward10 = { controls?.seekBy(LARGE_SEEK_S) },
+            )
         }
         flash?.let { (playing, id) -> CenterFlash(playing, id, Modifier.align(Alignment.Center)) }
 
         // Kısa ileti (kaynak değişti, sıradaki bölüm)
-        NoticePill(player, Modifier.align(Alignment.TopCenter).padding(top = 92.dp))
+        NoticePill(player, Modifier.align(Alignment.TopCenter).padding(top = 84.dp))
 
         // Yüzen emoji tepkileri (box/isim yok, < 1 sn içinde yükselip kaybolur)
         if (wp.active && wp.reactions.isNotEmpty()) {
             ReactionOverlay(
                 wp.reactions,
-                Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = if (visible) 172.dp else 80.dp),
+                Modifier.align(Alignment.BottomStart).padding(start = 36.dp, bottom = if (visible) 212.dp else 80.dp),
             )
         }
 
@@ -478,7 +499,7 @@ private fun PlayerControlsLayer(
         if (wp.active && !wp.chatOpen) {
             ChatPeekPill(
                 wp.chatPeek,
-                Modifier.align(Alignment.BottomStart).padding(start = 28.dp, bottom = if (visible) 128.dp else 36.dp),
+                Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = if (visible) 168.dp else 36.dp),
             )
         }
 
@@ -487,19 +508,19 @@ private fun PlayerControlsLayer(
         val upNext = player.nextTitle?.takeIf { !locked && state.loaded && !player.preparing && remaining != null && remaining <= UP_NEXT_BEFORE_END_S }
         AnimatedVisibility(
             upNext != null,
-            Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = if (visible) 132.dp else 40.dp),
+            Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = if (visible) 168.dp else 40.dp),
             enter = fadeIn(tween(200)),
             exit = fadeOut(tween(200)),
         ) {
             UpNextCard(upNext.orEmpty()) { controller.playback.playerNext() }
         }
 
-        // Alt şerit: ilerleme çubuğu ve düğmeler
+        // Alt şerit: yüzen cam kontrol kapsülü
         AnimatedVisibility(
             visible,
             Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { it / 3 },
-            exit = fadeOut(tween(240)) + slideOutVertically(tween(240)) { it / 3 },
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 4 },
+            exit = fadeOut(tween(240)) + slideOutVertically(tween(240)) { it / 4 },
         ) {
             BottomBar(
                 state = state,
@@ -521,7 +542,7 @@ private fun PlayerControlsLayer(
         if (wp.active && wp.chatOpen) {
             WatchPartyChatDrawer(
                 controller = controller,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 24.dp, bottom = 128.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 28.dp, bottom = 152.dp),
                 onClose = { wp.chatOpen = false },
                 onHover = { hoveringBars = it },
             )
@@ -531,14 +552,14 @@ private fun PlayerControlsLayer(
             if (open == PlayerMenu.Episodes) {
                 EpisodesDrawer(
                     controller, player,
-                    Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 24.dp, bottom = 96.dp),
+                    Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 28.dp, bottom = 152.dp),
                     onClose = { menu = null },
                     onHover = { hoveringBars = it },
                 )
             } else if (controls != null) {
                 MenuPanel(
                     open, state, controls, controller, player, t,
-                    Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 96.dp),
+                    Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 152.dp),
                     onPicked = { menu = null },
                     onHover = { hoveringBars = it },
                 )
@@ -549,71 +570,117 @@ private fun PlayerControlsLayer(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
+private fun CenterTransport(
+    paused: Boolean,
+    playLabel: String,
+    backLabel: String,
+    forwardLabel: String,
+    onTogglePlay: () -> Unit,
+    onBack10: () -> Unit,
+    onForward10: () -> Unit,
+) {
+    Row(
+        Modifier.pointerInput(Unit) { detectTapGestures { } },
+        horizontalArrangement = Arrangement.spacedBy(26.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlayerIconButton(Icons.Rounded.Replay10, backLabel, size = 50.dp, iconSize = 26.dp, glass = true, onClick = onBack10)
+        PlayerIconButton(
+            if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+            playLabel,
+            size = 76.dp,
+            iconSize = 38.dp,
+            glass = true,
+            onClick = onTogglePlay,
+        )
+        PlayerIconButton(Icons.Rounded.Forward10, forwardLabel, size = 50.dp, iconSize = 26.dp, glass = true, onClick = onForward10)
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
 private fun TopBar(controller: AppController, player: EmbeddedPlayer, onBack: () -> Unit, onHover: (Boolean) -> Unit) {
     val t = LocalStrings.current
     val wp = controller.watchParty
+    val textShadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1f), 8f)
     Row(
         Modifier.fillMaxWidth()
-            .onPointerEvent(PointerEventType.Enter) { onHover(true) }
-            .onPointerEvent(PointerEventType.Exit) { onHover(false) }
-            .pointerInput(Unit) { detectTapGestures { } }
-            .padding(start = 20.dp, end = 28.dp, top = 18.dp, bottom = 48.dp),
+            .padding(start = 28.dp, end = 28.dp, top = 22.dp, bottom = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlayerIconButton(Icons.AutoMirrored.Rounded.ArrowBack, t.back, onClick = onBack)
-        Spacer(Modifier.width(12.dp))
+        Box(
+            Modifier.onPointerEvent(PointerEventType.Enter) { onHover(true) }
+                .onPointerEvent(PointerEventType.Exit) { onHover(false) }
+                .pointerInput(Unit) { detectTapGestures { } },
+        ) {
+            PlayerIconButton(Icons.AutoMirrored.Rounded.ArrowBack, t.back, size = 42.dp, iconSize = 22.dp, glass = true, onClick = onBack)
+        }
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 player.title,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp, shadow = textShadow),
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             player.subtitle?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = SeyirColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium.copy(shadow = textShadow),
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         Spacer(Modifier.width(12.dp))
-        if (!wp.active) {
-            SeyirButton(t.watchPartyTitle, { wp.createRoom() }, kind = ButtonKind.Secondary, busy = wp.busy, icon = Icons.Rounded.Group)
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "${wp.code.orEmpty()} · ${wp.members.size}/4",
-                    Modifier.clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xD81C1C21))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
-                        .clickable {
-                            val code = wp.code.orEmpty()
-                            Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(code), null)
-                            player.showNotice("${t.watchPartyCopied}: $code")
+        Box(
+            Modifier.onPointerEvent(PointerEventType.Enter) { onHover(true) }
+                .onPointerEvent(PointerEventType.Exit) { onHover(false) }
+                .pointerInput(Unit) { detectTapGestures { } },
+        ) {
+            if (!wp.active) {
+                SeyirButton(t.watchPartyTitle, { wp.createRoom() }, kind = ButtonKind.Secondary, busy = wp.busy, icon = Icons.Rounded.Group)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${wp.code.orEmpty()} · ${wp.members.size}/4",
+                        Modifier.appleGlass(RoundedCornerShape(50))
+                            .clickable {
+                                val code = wp.code.orEmpty()
+                                Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(code), null)
+                                player.showNotice("${t.watchPartyCopied}: $code")
+                            }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
+                    )
+                    Box {
+                        PlayerIconButton(
+                            Icons.AutoMirrored.Rounded.Chat,
+                            t.watchPartyChat,
+                            size = 42.dp,
+                            iconSize = 20.dp,
+                            active = wp.chatOpen,
+                            glass = true,
+                        ) {
+                            wp.chatOpen = !wp.chatOpen
+                            if (wp.chatOpen) {
+                                wp.unreadChat = false
+                                wp.chatPeek = null
+                            }
                         }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = SeyirColors.accent,
-                )
-                Box {
-                    PlayerIconButton(
-                        Icons.AutoMirrored.Rounded.Chat,
-                        t.watchPartyChat,
-                        active = wp.chatOpen,
-                    ) {
-                        wp.chatOpen = !wp.chatOpen
-                        if (wp.chatOpen) {
-                            wp.unreadChat = false
-                            wp.chatPeek = null
+                        if (wp.unreadChat && !wp.chatOpen) {
+                            Box(Modifier.align(Alignment.TopEnd).offset(x = (-5).dp, y = 5.dp).size(9.dp).clip(CircleShape).background(Color.White))
                         }
                     }
-                    if (wp.unreadChat && !wp.chatOpen) {
-                        Box(Modifier.align(Alignment.TopEnd).offset(x = (-6).dp, y = 6.dp).size(9.dp).clip(CircleShape).background(SeyirColors.accent))
-                    }
+                    SeyirButton(
+                        if (wp.isHost) t.watchPartyEnd else t.watchPartyLeave,
+                        onClick = { if (wp.isHost) wp.endParty() else wp.leaveParty() },
+                        kind = ButtonKind.Secondary,
+                    )
                 }
-                SeyirButton(
-                    if (wp.isHost) t.watchPartyEnd else t.watchPartyLeave,
-                    onClick = { if (wp.isHost) wp.endParty() else wp.leaveParty() },
-                    kind = ButtonKind.Secondary,
-                )
             }
         }
     }
@@ -638,108 +705,130 @@ private fun BottomBar(
 ) {
     val t = LocalStrings.current
     val enabled = controls != null && state.loaded && !locked
-    Column(
-        Modifier.fillMaxWidth()
-            .onPointerEvent(PointerEventType.Enter) {
-                onHover(true)
-                player.thumbnails?.warmUp(state)
-            }
-            .onPointerEvent(PointerEventType.Exit) { onHover(false) }
-            .pointerInput(Unit) { detectTapGestures { } }
-            .padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 14.dp),
+    val position = state.position
+    val duration = state.duration
+    val timeStyle = MaterialTheme.typography.labelMedium.copy(
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        fontFeatureSettings = "tnum",
+        letterSpacing = 0.2.sp,
+    )
+    Box(
+        Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 16.dp, bottom = 22.dp),
     ) {
-        SeekBar(
-            position = state.position,
-            duration = state.duration,
-            cachedUntil = state.cachedUntil,
-            enabled = enabled,
-            onSeek = { controls?.seekTo(it) },
-            thumbnails = player.thumbnails,
-            state = state,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PlayerIconButton(
-                if (state.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                if (state.paused) t.play else t.pause,
-                size = 48.dp, iconSize = 32.dp, enabled = enabled,
-            ) { controls?.togglePause() }
-            PlayerIconButton(Icons.Rounded.Replay10, t.seekBack10, enabled = enabled) { controls?.seekBy(-LARGE_SEEK_S) }
-            PlayerIconButton(Icons.Rounded.Forward10, t.playerForward10, enabled = enabled) { controls?.seekBy(LARGE_SEEK_S) }
-            VolumeControl(state, controls)
-            Spacer(Modifier.width(12.dp))
-            val position = state.position
-            if (position != null) {
-                Text(
-                    formatTime(position) + (state.duration?.let { " / " + formatTime(it) } ?: ""),
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, letterSpacing = 0.2.sp),
-                    color = Color.White.copy(alpha = 0.92f),
-                )
+        Column(
+            Modifier.fillMaxWidth()
+                .appleGlass(RoundedCornerShape(22.dp), elevated = true)
+                .onPointerEvent(PointerEventType.Enter) {
+                    onHover(true)
+                    player.thumbnails?.warmUp(state)
+                }
+                .onPointerEvent(PointerEventType.Exit) { onHover(false) }
+                .pointerInput(Unit) { detectTapGestures { } }
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+        ) {
+            SeekBar(
+                position = position,
+                duration = duration,
+                cachedUntil = state.cachedUntil,
+                enabled = enabled,
+                onSeek = { controls?.seekTo(it) },
+                thumbnails = player.thumbnails,
+                state = state,
+            )
+            if (position != null || duration != null) {
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        position?.let(::formatTime).orEmpty(),
+                        style = timeStyle,
+                        color = Color.White.copy(alpha = 0.85f),
+                    )
+                    Text(
+                        when {
+                            duration != null && position != null -> "-${formatTime((duration - position).coerceAtLeast(0.0))}"
+                            duration != null -> formatTime(duration)
+                            else -> ""
+                        },
+                        style = timeStyle,
+                        color = Color.White.copy(alpha = 0.62f),
+                    )
+                }
             }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                if (showReactions) {
-                    Row(
-                        Modifier.clip(RoundedCornerShape(16.dp))
-                            .background(Color.Black.copy(alpha = 0.45f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        QUICK_EMOJIS.forEach { emoji ->
-                            Box(
-                                Modifier.clip(RoundedCornerShape(8.dp))
-                                    .clickable { onSendReaction(emoji) }
-                                    .padding(horizontal = 6.dp, vertical = 3.dp),
-                            ) {
-                                Text(emoji, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                PlayerIconButton(
+                    if (state.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                    if (state.paused) t.play else t.pause,
+                    size = 40.dp, iconSize = 24.dp, enabled = enabled,
+                ) { controls?.togglePause() }
+                VolumeControl(state, controls)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    if (showReactions) {
+                        Row(
+                            Modifier.clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            QUICK_EMOJIS.forEach { emoji ->
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(50))
+                                        .clickable { onSendReaction(emoji) }
+                                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                                ) {
+                                    Text(emoji, style = MaterialTheme.typography.titleMedium)
+                                }
                             }
                         }
                     }
                 }
-            }
-            if (!locked) {
-                player.previousTitle?.let { title ->
-                    PlayerIconButton(Icons.Rounded.SkipPrevious, "${t.playerPreviousEpisode}: $title", onClick = onPrevious)
-                }
-                player.nextTitle?.let { title ->
-                    PlayerIconButton(Icons.Rounded.SkipNext, "${t.playerNextEpisode}: $title", onClick = onNext)
-                }
-                if (player.episodes.size > 1) {
-                    PlayerIconButton(Icons.Rounded.VideoLibrary, t.playerEpisodes, active = menu == PlayerMenu.Episodes) {
-                        onMenu(PlayerMenu.Episodes)
+                if (!locked) {
+                    player.previousTitle?.let { title ->
+                        PlayerIconButton(Icons.Rounded.SkipPrevious, "${t.playerPreviousEpisode}: $title", size = 38.dp, iconSize = 22.dp, onClick = onPrevious)
+                    }
+                    player.nextTitle?.let { title ->
+                        PlayerIconButton(Icons.Rounded.SkipNext, "${t.playerNextEpisode}: $title", size = 38.dp, iconSize = 22.dp, onClick = onNext)
+                    }
+                    if (player.episodes.size > 1) {
+                        PlayerIconButton(Icons.Rounded.VideoLibrary, t.playerEpisodes, size = 38.dp, iconSize = 21.dp, active = menu == PlayerMenu.Episodes) {
+                            onMenu(PlayerMenu.Episodes)
+                        }
                     }
                 }
-            }
-            if (player.sources.size > 1 || player.providerOptions.size > 1 || player.providerOptionsLoading) {
-                PlayerIconButton(Icons.Rounded.Dns, t.playerSources, active = menu == PlayerMenu.Sources) { onMenu(PlayerMenu.Sources) }
-            }
-            if (state.subtitleTracks.isNotEmpty()) {
+                if (player.sources.size > 1 || player.providerOptions.size > 1 || player.providerOptionsLoading) {
+                    PlayerIconButton(Icons.Rounded.Dns, t.playerSources, size = 38.dp, iconSize = 20.dp, active = menu == PlayerMenu.Sources) { onMenu(PlayerMenu.Sources) }
+                }
+                if (state.subtitleTracks.isNotEmpty()) {
+                    PlayerIconButton(
+                        Icons.Rounded.Subtitles, t.playerSubtitles,
+                        size = 38.dp, iconSize = 21.dp,
+                        active = menu == PlayerMenu.Subtitles,
+                        dimmed = state.subtitleTracks.none { it.selected },
+                    ) { onMenu(PlayerMenu.Subtitles) }
+                }
+                if (state.audioTracks.size > 1) {
+                    PlayerIconButton(Icons.Rounded.Audiotrack, t.playerAudio, size = 38.dp, iconSize = 21.dp, active = menu == PlayerMenu.Audio) { onMenu(PlayerMenu.Audio) }
+                }
+                val resolutionLabel = state.currentQuality?.label
+                    ?: state.videoHeight?.takeIf { it > 0 }?.let { "${it}p" }
+                if (controls != null && state.loaded && (state.qualities.size > 1 || resolutionLabel != null || player.sources.size > 1)) {
+                    ResolutionPillButton(
+                        label = resolutionLabel ?: t.playerQuality,
+                        active = menu == PlayerMenu.Quality,
+                        onClick = { onMenu(PlayerMenu.Quality) },
+                    )
+                }
+                PlayerIconButton(Icons.Rounded.Settings, t.playerSettings, size = 38.dp, iconSize = 21.dp, active = menu == PlayerMenu.Settings, enabled = controls != null) {
+                    onMenu(PlayerMenu.Settings)
+                }
                 PlayerIconButton(
-                    Icons.Rounded.Subtitles, t.playerSubtitles,
-                    active = menu == PlayerMenu.Subtitles,
-                    dimmed = state.subtitleTracks.none { it.selected },
-                ) { onMenu(PlayerMenu.Subtitles) }
-            }
-            if (state.audioTracks.size > 1) {
-                PlayerIconButton(Icons.Rounded.Audiotrack, t.playerAudio, active = menu == PlayerMenu.Audio) { onMenu(PlayerMenu.Audio) }
-            }
-            val resolutionLabel = state.currentQuality?.label
-                ?: state.videoHeight?.takeIf { it > 0 }?.let { "${it}p" }
-            if (controls != null && state.loaded && (state.qualities.size > 1 || resolutionLabel != null || player.sources.size > 1)) {
-                ResolutionPillButton(
-                    label = resolutionLabel ?: t.playerQuality,
-                    active = menu == PlayerMenu.Quality,
-                    onClick = { onMenu(PlayerMenu.Quality) },
+                    if (fullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                    if (fullscreen) t.playerExitFullscreen else t.playerFullscreen,
+                    size = 38.dp, iconSize = 22.dp,
+                    onClick = onToggleFullscreen,
                 )
             }
-            PlayerIconButton(Icons.Rounded.Settings, t.playerSettings, active = menu == PlayerMenu.Settings, enabled = controls != null) {
-                onMenu(PlayerMenu.Settings)
-            }
-            PlayerIconButton(
-                if (fullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-                if (fullscreen) t.playerExitFullscreen else t.playerFullscreen,
-                onClick = onToggleFullscreen,
-            )
         }
     }
 }
@@ -749,27 +838,28 @@ private fun ResolutionPillButton(label: String, active: Boolean, onClick: () -> 
     val t = LocalStrings.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(50)
     Box(
-        Modifier.padding(horizontal = 2.dp)
+        Modifier.padding(horizontal = 4.dp)
             .clip(shape)
             .background(
                 when {
-                    active -> SeyirColors.accent.copy(alpha = 0.22f)
-                    hovered -> Color.White.copy(alpha = 0.14f)
-                    else -> Color.White.copy(alpha = 0.08f)
+                    active -> Color.White
+                    hovered -> Color.White.copy(alpha = 0.20f)
+                    else -> Color.White.copy(alpha = 0.11f)
                 },
             )
+            .border(1.dp, Color.White.copy(alpha = if (active) 0f else 0.18f), shape)
             .hoverable(interaction)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = t.playerQuality }
-            .padding(horizontal = 9.dp, vertical = 6.dp),
+            .padding(horizontal = 11.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = if (active) SeyirColors.accent else Color.White,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
+            color = if (active) Color(0xFF101014) else Color.White,
             maxLines = 1,
         )
     }
@@ -868,15 +958,15 @@ private fun SeekBar(
     ) {
         Canvas(Modifier.fillMaxWidth().height(thickness)) {
             val radius = CornerRadius(size.height / 2, size.height / 2)
-            drawRoundRect(Color.White.copy(alpha = 0.22f), cornerRadius = radius)
-            if (buffered > 0f) drawRoundRect(Color.White.copy(alpha = 0.38f), size = Size(size.width * buffered, size.height), cornerRadius = radius)
-            if (progress > 0f) drawRoundRect(SeyirColors.accent, size = Size(size.width * progress, size.height), cornerRadius = radius)
+            drawRoundRect(Color.White.copy(alpha = 0.18f), cornerRadius = radius)
+            if (buffered > 0f) drawRoundRect(Color.White.copy(alpha = 0.34f), size = Size(size.width * buffered, size.height), cornerRadius = radius)
+            if (progress > 0f) drawRoundRect(Color.White, size = Size(size.width * progress, size.height), cornerRadius = radius)
         }
         if (thumb > 0f) {
             val thumbPx = with(density) { 14.dp.toPx() }
             Box(
                 Modifier.offset { IntOffset((progress * width - thumbPx / 2).roundToInt(), 0) }
-                    .size(14.dp * thumb).clip(CircleShape).background(SeyirColors.accent),
+                    .size(14.dp * thumb).shadow(8.dp, CircleShape).clip(CircleShape).background(Color.White),
             )
         }
         val hover = hoverX
@@ -924,7 +1014,7 @@ private fun SeekBar(
             val boxWidth = if (hasThumbs) PREVIEW_WIDTH else 68.dp
             val imageHeight = PREVIEW_WIDTH * aspect
             val gapPx = with(density) { 10.dp.roundToPx() }
-            val popupShape = RoundedCornerShape(8.dp)
+            val popupShape = RoundedCornerShape(12.dp)
             Column(
                 Modifier.align(Alignment.TopStart)
                     .zIndex(1f)
@@ -939,10 +1029,7 @@ private fun SeekBar(
                         }
                     }
                     .width(boxWidth)
-                    .shadow(12.dp, popupShape)
-                    .clip(popupShape)
-                    .background(Color(0xF5121218))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), popupShape),
+                    .appleGlass(popupShape, elevated = true),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (hasThumbs) {
@@ -1031,21 +1118,22 @@ private fun PlayerIconButton(
     enabled: Boolean = true,
     active: Boolean = false,
     dimmed: Boolean = false,
+    glass: Boolean = false,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val tint = when {
         !enabled -> Color.White.copy(alpha = 0.35f)
-        active -> SeyirColors.accent
-        dimmed && !hovered -> Color.White.copy(alpha = 0.6f)
+        active -> Color(0xFF101014)
+        dimmed && !hovered -> Color.White.copy(alpha = 0.56f)
         else -> Color.White
     }
     androidx.compose.foundation.TooltipArea(
         tooltip = {
             Text(
                 description,
-                Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xF0101014)).padding(horizontal = 10.dp, vertical = 6.dp),
+                Modifier.appleGlass(RoundedCornerShape(10.dp), elevated = true).padding(horizontal = 10.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White,
             )
@@ -1055,9 +1143,17 @@ private fun PlayerIconButton(
             anchor = Alignment.TopCenter, alignment = Alignment.TopCenter, offset = androidx.compose.ui.unit.DpOffset(0.dp, (-8).dp),
         ),
     ) {
+        val baseModifier = Modifier.size(size).let { base ->
+            when {
+                active -> base.clip(CircleShape).background(Color.White)
+                glass -> base.appleGlass(CircleShape).let { g ->
+                    if (hovered && enabled) g.background(Color.White.copy(alpha = 0.14f)) else g
+                }
+                else -> base.clip(CircleShape).background(if (hovered && enabled) Color.White.copy(alpha = 0.15f) else Color.Transparent)
+            }
+        }
         Box(
-            Modifier.size(size).clip(CircleShape)
-                .background(if (hovered && enabled) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+            baseModifier
                 .hoverable(interaction)
                 .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = description },
@@ -1080,12 +1176,14 @@ private fun CenterFlash(playing: Boolean, id: Long, modifier: Modifier) {
     val scale by animateFloatAsState(if (shown) 1f else 1.35f, tween(if (shown) 0 else 520))
     if (alpha <= 0.01f) return
     Box(
-        modifier.size(84.dp * scale).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f * alpha)),
+        modifier.size(84.dp * scale).clip(CircleShape)
+            .background(Color(0xAA1C1C22).copy(alpha = 0.72f * alpha))
+            .border(1.dp, Color.White.copy(alpha = 0.24f * alpha), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             if (playing) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null,
-            tint = Color.White.copy(alpha = alpha), modifier = Modifier.size(44.dp * scale),
+            tint = Color.White.copy(alpha = alpha), modifier = Modifier.size(42.dp * scale),
         )
     }
 }
@@ -1103,8 +1201,7 @@ private fun NoticePill(player: EmbeddedPlayer, modifier: Modifier) {
     AnimatedVisibility(shown != null, modifier, enter = fadeIn(tween(180)), exit = fadeOut(tween(300))) {
         Text(
             shown.orEmpty(),
-            Modifier.shadow(12.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
-                .background(Color(0xEE1C1C21)).padding(horizontal = 18.dp, vertical = 10.dp),
+            Modifier.appleGlass(RoundedCornerShape(50), elevated = true).padding(horizontal = 18.dp, vertical = 10.dp),
             style = MaterialTheme.typography.labelLarge,
             color = Color.White,
         )
@@ -1118,20 +1215,25 @@ private fun UpNextCard(title: String, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     Row(
-        Modifier.shadow(16.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
-            .background(if (hovered) SeyirColors.accentPressed else SeyirColors.accent)
+        Modifier.appleGlass(RoundedCornerShape(18.dp), elevated = true)
+            .let { if (hovered) it.background(Color.White.copy(alpha = 0.12f)) else it }
             .hoverable(interaction)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(start = 14.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 14.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.SkipNext, null, tint = SeyirColors.onAccent, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier.size(34.dp).clip(CircleShape).background(Color.White),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.SkipNext, null, tint = Color(0xFF101014), modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
         Column {
-            Text(t.playerUpNext, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = SeyirColors.onAccent)
+            Text(t.playerUpNext, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = Color.White.copy(alpha = 0.72f))
             Text(
-                title, Modifier.widthLimit(), style = MaterialTheme.typography.bodySmall,
-                color = SeyirColors.onAccent.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                title, Modifier.widthLimit(), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -1154,9 +1256,8 @@ private fun MenuPanel(
     onHover: (Boolean) -> Unit,
 ) {
     Column(
-        modifier.width(300.dp).heightIn(max = 420.dp)
-            .shadow(24.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
-            .background(Color(0xF51C1C21))
+        modifier.width(304.dp).heightIn(max = 420.dp)
+            .appleGlass(RoundedCornerShape(18.dp), elevated = true)
             .onPointerEvent(PointerEventType.Enter) { onHover(true) }
             .onPointerEvent(PointerEventType.Exit) { onHover(false) }
             .pointerInput(Unit) { detectTapGestures { } }
@@ -1185,6 +1286,25 @@ private fun MenuPanel(
                         controls.selectSubtitle(track.id)
                         controller.playback.rememberSubtitleChoice(track.lang ?: track.title, enabled = true)
                         onPicked()
+                    }
+                }
+                MenuItem("Load subtitle file…", "SRT · VTT · ASS · SUB", selected = false) {
+                    onPicked()
+                    controller.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Load subtitle file", java.awt.FileDialog.LOAD).apply {
+                            file = "*.srt;*.vtt;*.ass;*.ssa;*.sub"
+                            setFilenameFilter { _, name ->
+                                val lower = name.lowercase()
+                                lower.endsWith(".srt") || lower.endsWith(".vtt") || lower.endsWith(".ass") || lower.endsWith(".ssa") || lower.endsWith(".sub")
+                            }
+                            isVisible = true
+                        }
+                        val chosen = dialog.file ?: return@launch
+                        val subFile = java.io.File(dialog.directory, chosen)
+                        if (subFile.isFile) {
+                            controller.watchParty.onParticipantManualTrackPick()
+                            controls.addSubtitle(subFile.absolutePath, subFile.nameWithoutExtension)
+                        }
                     }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -1231,7 +1351,7 @@ private fun MenuPanel(
                             }
                             .padding(vertical = 6.dp),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (abs(state.subtitleDelay) < 0.05) Color.White else SeyirColors.accent,
+                        color = if (abs(state.subtitleDelay) < 0.05) Color.White else Color.White.copy(alpha = 0.9f),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         maxLines = 1,
                     )
@@ -1396,9 +1516,8 @@ private fun EpisodesDrawer(
     @Suppress("UNUSED_VARIABLE") val version = controller.libraryVersion
     val provider = player.provider
     Column(
-        modifier.fillMaxHeight().width(420.dp)
-            .shadow(24.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
-            .background(Color(0xF5161619))
+        modifier.fillMaxHeight().width(400.dp)
+            .appleGlass(RoundedCornerShape(20.dp), elevated = true)
             .onPointerEvent(PointerEventType.Enter) { onHover(true) }
             .onPointerEvent(PointerEventType.Exit) { onHover(false) }
             .pointerInput(Unit) { detectTapGestures { } },
@@ -1443,11 +1562,11 @@ private fun EpisodeItem(item: Playable, current: Boolean, finished: Boolean, pro
     val hovered by interaction.collectIsHoveredAsState()
     val code = episodeCode(item)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp).clip(RoundedCornerShape(10.dp))
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp).clip(RoundedCornerShape(12.dp))
             .background(
                 when {
-                    current -> SeyirColors.accent.copy(alpha = 0.14f)
-                    hovered -> Color.White.copy(alpha = 0.06f)
+                    current -> Color.White.copy(alpha = 0.14f)
+                    hovered -> Color.White.copy(alpha = 0.08f)
                     else -> Color.Transparent
                 },
             )
@@ -1460,7 +1579,7 @@ private fun EpisodeItem(item: Playable, current: Boolean, finished: Boolean, pro
             Text(
                 code,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (current) SeyirColors.accent else SeyirColors.textMuted,
+                color = if (current) Color.White else SeyirColors.textMuted,
             )
             val title = item.title.takeIf { it.isNotBlank() && it != code }
             if (title != null) {
@@ -1476,14 +1595,14 @@ private fun EpisodeItem(item: Playable, current: Boolean, finished: Boolean, pro
                 Spacer(Modifier.height(6.dp))
                 Canvas(Modifier.fillMaxWidth().height(3.dp)) {
                     val radius = CornerRadius(size.height / 2, size.height / 2)
-                    drawRoundRect(Color.White.copy(alpha = 0.15f), cornerRadius = radius)
-                    drawRoundRect(SeyirColors.accent, size = Size(size.width * progress, size.height), cornerRadius = radius)
+                    drawRoundRect(Color.White.copy(alpha = 0.16f), cornerRadius = radius)
+                    drawRoundRect(Color.White, size = Size(size.width * progress, size.height), cornerRadius = radius)
                 }
             }
         }
         if (current) {
             Spacer(Modifier.width(10.dp))
-            Icon(Icons.Rounded.PlayArrow, null, tint = SeyirColors.accent, modifier = Modifier.size(20.dp))
+            Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(20.dp))
         } else if (finished) {
             Spacer(Modifier.width(10.dp))
             Icon(Icons.Rounded.CheckCircle, null, tint = SeyirColors.textMuted, modifier = Modifier.size(18.dp))
@@ -1506,8 +1625,14 @@ private fun MenuItem(label: String, detail: String? = null, selected: Boolean, e
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(8.dp))
-            .background(if (hovered && enabled) Color.White.copy(alpha = 0.07f) else Color.Transparent)
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp))
+            .background(
+                when {
+                    selected -> Color.White.copy(alpha = 0.12f)
+                    hovered && enabled -> Color.White.copy(alpha = 0.08f)
+                    else -> Color.Transparent
+                },
+            )
             .hoverable(interaction, enabled)
             .clickable(interaction, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -1515,7 +1640,7 @@ private fun MenuItem(label: String, detail: String? = null, selected: Boolean, e
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-            if (selected) Icon(Icons.Rounded.Check, null, tint = SeyirColors.accent, modifier = Modifier.size(18.dp))
+            if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
         }
         Text(
             label, Modifier.weight(1f),
@@ -1549,9 +1674,7 @@ private fun WatchPartyChatDrawer(
 
     Column(
         modifier.fillMaxHeight().width(340.dp)
-            .shadow(24.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
-            .background(Color(0xF0161619))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+            .appleGlass(RoundedCornerShape(20.dp), elevated = true)
             .onPointerEvent(PointerEventType.Enter) { onHover(true) }
             .onPointerEvent(PointerEventType.Exit) { onHover(false) }
             .pointerInput(Unit) { detectTapGestures { } },
@@ -1682,10 +1805,8 @@ private fun ChatPeekPill(peek: seyir.app.WatchPartyChatMessage?, modifier: Modif
         val msg = shown ?: return@AnimatedVisibility
         Text(
             "${msg.senderName}: ${msg.text}",
-            Modifier.shadow(8.dp, RoundedCornerShape(14.dp))
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xD8161619))
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+            Modifier.appleGlass(RoundedCornerShape(50))
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             style = MaterialTheme.typography.bodySmall,
             color = Color.White,
             maxLines = 1,
@@ -1727,21 +1848,42 @@ private val HiddenCursor: PointerIcon by lazy {
 
 private val SPEEDS = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
 
-/** Üst ve alt koyu geçişlerin yüksekliği (başlık ve alt şeridi rahatça kaplar). */
-private val TOP_SCRIM_HEIGHT = 200.dp
-private val BOTTOM_SCRIM_HEIGHT = 280.dp
+/** Üst ve alt koyu geçişlerin yüksekliği (başlık ve yüzen cam kapsülü rahatça okunur kılar). */
+private val TOP_SCRIM_HEIGHT = 170.dp
+private val BOTTOM_SCRIM_HEIGHT = 240.dp
+
+private fun Modifier.appleGlass(
+    shape: androidx.compose.ui.graphics.Shape,
+    elevated: Boolean = false,
+): Modifier = this
+    .shadow(if (elevated) 28.dp else 16.dp, shape)
+    .clip(shape)
+    .background(
+        Brush.verticalGradient(
+            0f to Color(if (elevated) 0xE223232A else 0xC61E1E24),
+            1f to Color(if (elevated) 0xEE131318 else 0xD6121216),
+        ),
+    )
+    .border(
+        1.dp,
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = if (elevated) 0.24f else 0.20f),
+            1f to Color.White.copy(alpha = 0.08f),
+        ),
+        shape,
+    )
 
 /** İleri sarma önizlemesinin genişliği ve sürekli sürükleme sırasındaki istek aralığı. */
 private val PREVIEW_WIDTH = 192.dp
 private const val PREVIEW_POLL_MS = 60L
 private const val WARMUP_AFTER_LOAD_MS = 1_000L
 
-/** Denetimler açıkken altyazının alt kenardan uzaklığı (alt şeridin yüksekliği kadar). */
-private val SUBTITLE_CLEARANCE = 118.dp
+/** Denetimler açıkken altyazının alt kenardan uzaklığı (yüzen alt kapsülün üstünde kalır). */
+private val SUBTITLE_CLEARANCE = 148.dp
 
 /** mpv'nin varsayılan altyazı payı. */
 private const val DEFAULT_SUBTITLE_MARGIN = 22
-private const val HIDE_AFTER_MS = 2_800L
+private const val HIDE_AFTER_MS = 1_600L
 private const val NOTICE_MS = 4_000L
 private const val UP_NEXT_BEFORE_END_S = 40.0
 private fun adjustSubtitleDelay(

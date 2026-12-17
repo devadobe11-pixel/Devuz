@@ -29,7 +29,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed as lazyItemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -175,6 +177,7 @@ private fun TvRailLayout(
                 .padding(horizontal = 28.dp, vertical = 20.dp),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
+                TvUpdateBanner(vm, onInstallApk)
                 StatusBanner(vm.statusMessage)
                 when (vm.navTab) {
                     TvNavTab.Home -> TvHomeScreen(vm)
@@ -263,6 +266,7 @@ private fun PhoneNavLayout(
         },
         bottomBar = {
             Column {
+                TvUpdateBanner(vm, onInstallApk, compact = true)
                 HorizontalDivider(color = TvColors.Hairline)
                 NavigationBar(containerColor = TvColors.Background, tonalElevation = 0.dp) {
                     PhoneTab.entries.forEach { tab ->
@@ -319,6 +323,46 @@ private fun PhoneNavLayout(
                     if (moreSubTab == 0) TvPluginsScreen(vm) else TvSettingsScreen(vm, appVersion, onInstallApk)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TvUpdateBanner(vm: TvViewModel, onInstallApk: (File) -> Unit, compact: Boolean = false) {
+    val upd = vm.stagedUpdate ?: return
+    if (vm.updateBannerDismissed) return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (compact) Modifier else Modifier.padding(bottom = 12.dp))
+            .clip(RoundedCornerShape(if (compact) 0.dp else 14.dp))
+            .background(TvColors.SurfaceHigh)
+            .then(if (compact) Modifier else Modifier.border(1.dp, TvColors.Hairline, RoundedCornerShape(14.dp)))
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            "Devuz ${upd.version} ready to install",
+            color = TvColors.Text,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        TvFocusButton(
+            onClick = { vm.dismissUpdateBanner() },
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Text("Later", fontSize = 12.sp)
+        }
+        TvFocusButton(
+            onClick = { vm.downloadAndLaunchUpdate(onInstallApk) },
+            accent = true,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        ) {
+            Text("Install", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -408,14 +452,16 @@ private fun TvNavRail(
 @Composable
 private fun TvHomeScreen(vm: TvViewModel) {
     val isTv = LocalIsTv.current
-    val history = vm.storeState.history.filterNot { it.finished }.distinctBy { it.showKey }
+    val history = remember(vm.storeState.history) {
+        vm.storeState.history.filterNot { it.finished }.distinctBy { it.showKey }
+    }
     val cardWidth = if (isTv) 152.dp else 124.dp
 
     if (vm.enabledApis.isEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 28.dp)) {
             Text("Welcome to Devuz", color = TvColors.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Text(
-                "Add a CloudStream repository using a shortcode (like 3737 or megarepo) or a GitHub URL to start browsing.",
+                "Add a CloudStream repository using a shortcode (like 3737) or a GitHub URL to start browsing.",
                 color = TvColors.TextSecondary,
                 fontSize = 14.sp,
             )
@@ -437,7 +483,7 @@ private fun TvHomeScreen(vm: TvViewModel) {
         if (vm.enabledApis.size > 1) {
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(vm.enabledApis) { api ->
+                    items(vm.enabledApis, key = { it.name }) { api ->
                         FilterChipPill(
                             label = api.name,
                             selected = vm.selectedHomeProvider == api.name,
@@ -556,16 +602,16 @@ private fun TvHomeScreen(vm: TvViewModel) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(vm.homeError!!, color = TvColors.Danger, fontSize = 14.sp)
-                    TvFocusButton(onClick = { vm.loadHome(vm.selectedHomeProvider) }) { Text("Retry") }
+                    TvFocusButton(onClick = { vm.loadHome(vm.selectedHomeProvider, force = true) }) { Text("Retry") }
                 }
             }
         }
 
-        items(vm.homeRows) { row ->
+        lazyItemsIndexed(vm.homeRows, key = { idx, row -> "$idx|${row.name}" }) { _, row ->
             Text(row.name, color = TvColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(10.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(row.list) { item ->
+                lazyItemsIndexed(row.list, key = { idx, item -> "$idx|${item.url}" }) { _, item ->
                     TvPosterCard(
                         title = item.name,
                         posterUrl = item.posterUrl,
@@ -847,7 +893,7 @@ private fun TvSearchScreen(vm: TvViewModel, onLaunchVoice: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp, start = 6.dp, end = 6.dp),
                 ) {
-                    items(vm.discoverEntries) { entry ->
+                    gridItemsIndexed(vm.discoverEntries, key = { idx, entry -> "$idx|${entry.typeName}|${entry.year}|${entry.title}" }) { _, entry ->
                         val metaSub = listOfNotNull(
                             entry.year?.toString(),
                             entry.rating?.let { "★ %.1f".format(it) },
@@ -892,7 +938,7 @@ private fun TvSearchScreen(vm: TvViewModel, onLaunchVoice: () -> Unit) {
                         onClick = { selectedProvider = null },
                     )
                 }
-                items(filteredGroups) { group ->
+                items(filteredGroups, key = { it.provider }) { group ->
                     FilterChipPill(
                         label = "${group.provider} (${group.items.size})",
                         selected = selectedProvider == group.provider,
@@ -918,11 +964,11 @@ private fun TvSearchScreen(vm: TvViewModel, onLaunchVoice: () -> Unit) {
         val visibleGroups = if (selectedProvider == null) filteredGroups else filteredGroups.filter { it.provider == selectedProvider }
         if (isTv) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                items(visibleGroups) { group ->
+                items(visibleGroups, key = { it.provider }) { group ->
                     Text(group.provider, color = TvColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {
-                        items(group.items) { item ->
+                        lazyItemsIndexed(group.items, key = { idx, item -> "${group.provider}|$idx|${item.url}" }) { _, item ->
                             val meta = lookupMeta(vm.searchMeta, item.name, item.releaseYearOrNull(), item.type?.name)
                             val sub = listOfNotNull(item.type?.name, meta?.rating?.let { "★ %.1f".format(it) }).joinToString(" · ")
                             TvPosterCard(
@@ -955,7 +1001,7 @@ private fun TvSearchScreen(vm: TvViewModel, onLaunchVoice: () -> Unit) {
                             )
                         }
                     }
-                    items(group.items) { item ->
+                    gridItemsIndexed(group.items, key = { idx, item -> "${group.provider}|$idx|${item.url}" }) { _, item ->
                         val meta = lookupMeta(vm.searchMeta, item.name, item.releaseYearOrNull(), item.type?.name)
                         val sub = listOfNotNull(item.type?.name, meta?.rating?.let { "★ %.1f".format(it) }).joinToString(" · ")
                         TvPosterCard(
@@ -1323,7 +1369,7 @@ private fun TvMyListScreen(vm: TvViewModel) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(bottom = 16.dp),
         ) {
-            items(bookmarks) { item ->
+            items(bookmarks, key = { "${it.provider}|${it.url}" }) { item ->
                 TvPosterCard(
                     title = item.name,
                     posterUrl = item.posterUrl,
@@ -1496,7 +1542,7 @@ private fun TvDetailScreen(vm: TvViewModel, detailScreen: TvScreen.Detail) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(horizontal = if (isTv) 32.dp else 16.dp),
                     ) {
-                        items(seasons) { s ->
+                        items(seasons, key = { it }) { s ->
                             val active = (selectedSeason ?: seasons.first()) == s
                             FilterChipPill(label = "Season $s", selected = active, onClick = { selectedSeason = s })
                         }
@@ -1505,7 +1551,7 @@ private fun TvDetailScreen(vm: TvViewModel, detailScreen: TvScreen.Detail) {
             }
             val currentSeason = if (seasons.size > 1) (selectedSeason ?: seasons.first()) else null
             val visibleItems = loaded.items.filter { currentSeason == null || it.season == currentSeason }
-            items(visibleItems) { ep ->
+            lazyItemsIndexed(visibleItems, key = { idx, ep -> "$idx|${ep.data}" }) { _, ep ->
                 val epLoading = vm.loadingPlayData == ep.data
                 Box(modifier = Modifier.padding(horizontal = if (isTv) 32.dp else 16.dp)) {
                     if (isTv) {
@@ -1600,7 +1646,7 @@ private fun TvPluginsScreen(vm: TvViewModel) {
         if (showKeypad || vm.storeState.settings.repositories.isEmpty()) {
             SettingSection("Add CloudStream Repository") {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Enter a shortcode (e.g. 3737, megarepo) or GitHub repo URL.", color = TvColors.TextMuted, fontSize = 12.sp)
+                    Text("Enter a shortcode (e.g. 3737) or GitHub repo URL.", color = TvColors.TextMuted, fontSize = 12.sp)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
                             value = codeInput,
@@ -1827,12 +1873,21 @@ private fun TvSettingsScreen(vm: TvViewModel, appVersion: String, onInstallApk: 
         item {
             SettingSection("App & Updates") {
                 vm.availableUpdate?.let { upd ->
+                    val ready = vm.stagedUpdate?.version == upd.version
                     SettingActionRow(
                         title = "Install Update ${upd.version}",
-                        subtitle = if (vm.updatingApp) "Downloading and verifying SHA-256..." else "Verified Devuz APK ready to install.",
-                        badge = if (vm.updatingApp) "Downloading" else "Install",
+                        subtitle = when {
+                            ready -> "Verified Devuz APK ready — tap to install."
+                            vm.updatingApp -> "Downloading and verifying SHA-256 in background…"
+                            else -> "Update ${upd.version} available — tap to download."
+                        },
+                        badge = when {
+                            ready -> "Install"
+                            vm.updatingApp -> "Downloading"
+                            else -> "Update"
+                        },
                         accent = true,
-                        enabled = !vm.updatingApp,
+                        enabled = !vm.updatingApp || ready,
                         onClick = { vm.downloadAndLaunchUpdate(onInstallApk) },
                     )
                     HorizontalDivider(color = TvColors.Hairline, modifier = Modifier.padding(horizontal = 16.dp))

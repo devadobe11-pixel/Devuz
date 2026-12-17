@@ -187,7 +187,7 @@ fun Modifier.focusRing(interaction: MutableInteractionSource, shape: Shape, widt
     return if (focused) border(width, SeyirColors.accent, shape) else this
 }
 
-val PosterShape = RoundedCornerShape(10.dp)
+val PosterShape = RoundedCornerShape(14.dp)
 
 /**
  * Dikey afiş kartı: 2:3 görsel, altında başlık; üzerine gelince hafifçe büyür. [onPlay] verilirse
@@ -212,9 +212,9 @@ fun PosterCard(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val description = displayTitle(title)
-    val scale by animateFloatAsState(if (hovered) 1.035f else 1f, tween(220))
+    val scale by animateFloatAsState(if (hovered) 1.045f else 1f, tween(220))
     val border by animateColorAsState(
-        if (hovered) Color.White.copy(alpha = 0.28f) else SeyirColors.hairline, tween(220)
+        if (hovered) Color.White.copy(alpha = 0.42f) else SeyirColors.hairline, tween(220)
     )
     Column(
         modifier.width(width)
@@ -226,7 +226,7 @@ fun PosterCard(
         Box(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
-                .shadow(if (hovered) 18.dp else 8.dp, PosterShape, ambientColor = Color.Black, spotColor = Color.Black)
+                .shadow(if (hovered) 24.dp else 10.dp, PosterShape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(PosterShape)
                 .focusRing(interaction, PosterShape, 3.dp)
         ) {
@@ -235,7 +235,7 @@ fun PosterCard(
             if (progress != null) {
                 Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(44.dp)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))))
                 )
                 ProgressBar(
                     progress,
@@ -291,18 +291,18 @@ private fun CardPlayButton(
     Box(
         modifier.size(40.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .shadow(10.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+            .shadow(12.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(CircleShape)
-            .background(SeyirColors.accent)
+            .background(if (hovered) SeyirColors.primarySurfaceHover else SeyirColors.primarySurface.copy(alpha = 0.94f))
             .hoverable(interaction)
             .clickable(interaction, indication = null, enabled = !busy, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         if (busy) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = SeyirColors.onAccent)
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = SeyirColors.onPrimarySurface)
         } else {
-            Icon(icon, null, tint = SeyirColors.onAccent, modifier = Modifier.size(22.dp))
+            Icon(icon, null, tint = SeyirColors.onPrimarySurface, modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -412,7 +412,7 @@ fun ScreenHeader(title: String, detail: String? = null, actions: @Composable () 
 
 enum class ButtonKind { Primary, Secondary, Quiet }
 
-/** Uygulamanın düğmesi: birincil (kehribar), ikincil (dolgulu), sessiz (yalnız metin). */
+/** Uygulamanın düğmesi: birincil (Apple platin hap), ikincil (cam yüzey), sessiz (yalnız metin). */
 @Composable
 fun SeyirButton(
     text: String,
@@ -427,25 +427,25 @@ fun SeyirButton(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val pressed by interaction.collectIsPressedAsState()
-    val shape = RoundedCornerShape(10.dp)
-    // Devre dışı birincil düğme soluk kehribar yerine nötr yüzeye döner
+    val shape = RoundedCornerShape(if (large) 50 else 22)
+    // Devre dışı birincil düğme soluk beyaz yerine nötr yüzeye döner
     val kind = if (!enabled && kind == ButtonKind.Primary) ButtonKind.Secondary else kind
     val target = when (kind) {
         ButtonKind.Primary -> when {
-            pressed -> SeyirColors.accentPressed
-            hovered -> SeyirColors.accentHover
-            else -> SeyirColors.accent
+            pressed -> SeyirColors.primarySurfacePressed
+            hovered -> SeyirColors.primarySurfaceHover
+            else -> SeyirColors.primarySurface
         }
         ButtonKind.Secondary -> when {
-            pressed -> SeyirColors.surface
-            hovered -> SeyirColors.surfaceHover
-            else -> SeyirColors.surfaceHigh
+            pressed -> Color.White.copy(alpha = 0.08f)
+            hovered -> Color.White.copy(alpha = 0.18f)
+            else -> Color.White.copy(alpha = 0.11f)
         }
-        ButtonKind.Quiet -> if (hovered) SeyirColors.surfaceHigh else Color.Transparent
+        ButtonKind.Quiet -> if (hovered) Color.White.copy(alpha = 0.09f) else Color.Transparent
     }
     val background by animateColorAsState(target, tween(140))
     val content = when (kind) {
-        ButtonKind.Primary -> SeyirColors.onAccent
+        ButtonKind.Primary -> SeyirColors.onPrimarySurface
         ButtonKind.Secondary -> SeyirColors.text
         ButtonKind.Quiet -> if (hovered) SeyirColors.text else SeyirColors.textSecondary
     }
@@ -455,16 +455,16 @@ fun SeyirButton(
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             .then(
                 if (kind == ButtonKind.Primary && large) {
-                    Modifier.shadow(14.dp, shape, ambientColor = SeyirColors.accent, spotColor = SeyirColors.accent)
+                    Modifier.shadow(16.dp, shape, ambientColor = Color.White.copy(alpha = 0.25f), spotColor = Color.White.copy(alpha = 0.25f))
                 } else Modifier
             )
             .clip(shape)
             .background(background)
-            .then(if (kind == ButtonKind.Secondary) Modifier.border(1.dp, SeyirColors.hairline, shape) else Modifier)
+            .then(if (kind == ButtonKind.Secondary) Modifier.border(1.dp, Color.White.copy(alpha = 0.18f), shape) else Modifier)
             .focusRing(interaction, shape)
             .hoverable(interaction, enabled)
             .clickable(interaction, indication = null, enabled = enabled && !busy, role = Role.Button, onClick = onClick)
-            .padding(horizontal = if (large) 22.dp else 16.dp),
+            .padding(horizontal = if (large) 24.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {

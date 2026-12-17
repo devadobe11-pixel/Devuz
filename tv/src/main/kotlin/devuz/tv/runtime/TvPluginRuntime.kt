@@ -199,6 +199,7 @@ class TvPluginRuntime(private val context: Context) {
     }
 
     suspend fun installOrUpdate(entry: RepositoryPlugin): LoadedTvPlugin = withContext(Dispatchers.IO) {
+        RepositorySpecs.unsupportedMetaPluginReason(entry.name ?: entry.internalName)?.let { error(it) }
         val tmp = File(context.cacheDir, "dl-${System.currentTimeMillis()}.cs3")
         try {
             val req = Request.Builder().url(entry.url).build()
@@ -222,6 +223,7 @@ class TvPluginRuntime(private val context: Context) {
                 "SHA-256 mismatch for ${entry.name ?: entry.internalName}"
             }
             val manifest = readManifest(tmp)
+            RepositorySpecs.unsupportedMetaPluginReason(manifest.name ?: entry.internalName)?.let { error(it) }
             require(hasClassesDex(tmp)) { "${manifest.name ?: entry.internalName} cannot run on Android (missing classes.dex)" }
 
             val target = File(pluginsDir, "${RepositorySpecs.safeFileName(entry.internalName)}.cs3")

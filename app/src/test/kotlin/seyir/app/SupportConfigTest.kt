@@ -84,9 +84,9 @@ class SupportConfigTest {
                 SeyirTheme {
                     Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                         val nav = Navigator()
-                        Row(Modifier.fillMaxSize().background(SeyirColors.background)) {
-                            NavRail(nav) { supportClicks++ }
-                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                        Column(Modifier.fillMaxSize().background(SeyirColors.background)) {
+                            TvTopNav(nav) { supportClicks++ }
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
                                 Row(
                                     Modifier.fillMaxWidth().padding(start = PageGutter, end = PageGutter, top = 22.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -110,8 +110,9 @@ class SupportConfigTest {
         try {
             homeScene.render(0L)
             saveShot(homeScene, "devuz_stage1_home_feed.png", 50_000_000L)
-            // Click Devuz brand button in NavRail
-            clickAt(homeScene, Offset(44f, 54f))
+            // Click Devuz brand button in TvTopNav
+            val brandRect = findFirstNodeBounds(homeScene, "Devuz")
+            clickAt(homeScene, brandRect.center)
             assertEquals(1, supportClicks)
             // Find and click Support pill by center coordinates
             val supportRect = findFirstNodeBounds(homeScene, EnglishStrings.supportPill)
@@ -128,9 +129,9 @@ class SupportConfigTest {
                 SeyirTheme {
                     Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                         val nav = Navigator().apply { root(Screen.Settings) }
-                        Row(Modifier.fillMaxSize().background(SeyirColors.background)) {
-                            NavRail(nav) {}
-                            Column(Modifier.weight(1f).fillMaxHeight()) {
+                        Column(Modifier.fillMaxSize().background(SeyirColors.background)) {
+                            TvTopNav(nav) {}
+                            Column(Modifier.weight(1f).fillMaxWidth()) {
                                 Box(Modifier.widthIn(max = 920.dp + PageGutter * 2)) {
                                     ScreenHeader(EnglishStrings.navSettings) {}
                                 }

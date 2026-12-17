@@ -291,8 +291,11 @@ private fun PickerRow(
                 // Neden ikinci satırda: Android kaynakları isteniyorsa o, yoksa eksik sınıfların ilk birkaçı
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    if (incompatible.requiresResources && incompatible.missingClasses.isEmpty()) t.needsResourcesLine
-                    else t.missingClassesLine(incompatible.describeMissing()),
+                    when {
+                        incompatible.requiresResources && incompatible.missingClasses.isEmpty() -> t.needsResourcesLine
+                        else -> seyir.shared.RepositorySpecs.unsupportedMetaPluginReason(entry.name ?: entry.internalName, incompatible.missingClasses)
+                            ?: t.missingClassesLine(incompatible.describeMissing())
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = SeyirColors.danger.copy(alpha = 0.85f),
                     maxLines = 1,

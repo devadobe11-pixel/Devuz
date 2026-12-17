@@ -138,7 +138,7 @@ class UpdateServiceTest {
             val release = service.available
             assertNotNull(release)
             assertNull(service.readyVersion)
-            if (AppDirs.isWindows) assertNull(service.ready)
+            assertNull(service.ready)
 
             val staged = runBlocking { service.stageNow(release) }
             assertEquals("Devuz-1.0.7.exe", staged.name)

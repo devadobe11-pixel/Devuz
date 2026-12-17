@@ -83,6 +83,7 @@ sealed interface ControlCommand {
 
     /** [id] null ise altyazı kapanır. */
     data class SelectSubtitle(val id: Int?) : ControlCommand
+    data class AddSubtitle(val path: String, val title: String) : ControlCommand
     data class SelectAudio(val id: Int) : ControlCommand
 
     /** Kalite katmanını değiştirir; video aynı konumdan sürer. */
@@ -138,6 +139,7 @@ class PlayerControls internal constructor(
     fun setMuted(muted: Boolean) = send(ControlCommand.SetMuted(muted))
     fun setSpeed(speed: Double) = send(ControlCommand.SetSpeed(speed))
     fun selectSubtitle(id: Int?) = send(ControlCommand.SelectSubtitle(id))
+    fun addSubtitle(path: String, title: String) = send(ControlCommand.AddSubtitle(path, title))
     fun selectAudio(id: Int) = send(ControlCommand.SelectAudio(id))
     fun selectQuality(editionId: Int) = send(ControlCommand.SelectQuality(editionId))
     fun setSubtitleMargin(margin: Int) {
@@ -172,7 +174,7 @@ class PlayerControls internal constructor(
             is ControlCommand.SelectSubtitle -> s.copy(tracks = s.tracks.map { if (it.type == "sub") it.copy(selected = it.id == command.id) else it })
             is ControlCommand.SelectAudio -> s.copy(tracks = s.tracks.map { if (it.type == "audio") it.copy(selected = it.id == command.id) else it })
             is ControlCommand.SelectQuality -> s.copy(currentEdition = command.editionId)
-            is ControlCommand.SetSubtitleMargin, is ControlCommand.SetSubtitleScale -> s
+            is ControlCommand.SetSubtitleMargin, is ControlCommand.SetSubtitleScale, is ControlCommand.AddSubtitle -> s
             is ControlCommand.SetSubtitleDelay -> s.copy(subtitleDelay = command.seconds)
         }
     }

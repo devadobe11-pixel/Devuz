@@ -24,23 +24,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Renk sözlüğü. Zemin neredeyse siyah (loş odada uzun süre bakılır); avcı kızılı vurgu yalnız
- * birincil eylemde, ilerlemede ve seçimde kullanılır.
+ * Classy dark velvet-crimson cinema palette: deep burgundy-obsidian surfaces with luminous
+ * titanium-white CTAs and soft ruby-rose highlights.
  */
 object SeyirColors {
-    val background = Color(0xFF0B0B0E)
-    val surface = Color(0xFF151519)
-    val surfaceHigh = Color(0xFF1F1F25)
-    val surfaceHover = Color(0xFF282830)
-    val outline = Color(0xFF32323B)
-    val hairline = Color(0x14FFFFFF)
-    val text = Color(0xFFF3F2F5)
-    val textSecondary = Color(0xFFC4C4CC)
-    val textMuted = Color(0xFF8C8D97)
-    val accent = Color(0xFFB83236)
-    val accentHover = Color(0xFFCC3B40)
-    val accentPressed = Color(0xFF962629)
-    val onAccent = Color(0xFFFAF7F5)
+    val background = Color(0xFF0E090B)
+    val surface = Color(0xFF181013)
+    val surfaceHigh = Color(0xFF23171B)
+    val surfaceHover = Color(0xFF2E1F25)
+    val outline = Color(0xFF452E37)
+    val hairline = Color(0x1EFFFFFF)
+    val text = Color(0xFFF6F4F5)
+    val textSecondary = Color(0xFFD1C7CB)
+    val textMuted = Color(0xFF97898F)
+    val accent = Color(0xFFE05263)
+    val accentHover = Color(0xFFEC6B7B)
+    val accentPressed = Color(0xFFC43B4C)
+    val onAccent = Color(0xFFFFFFFF)
+    val primarySurface = Color(0xFFF6F3F4)
+    val primarySurfaceHover = Color(0xFFFFFFFF)
+    val primarySurfacePressed = Color(0xFFE5DCDE)
+    val onPrimarySurface = Color(0xFF10090C)
     val success = Color(0xFF4CC38A)
     val danger = Color(0xFFFF7A70)
 }
@@ -65,7 +69,7 @@ private val InterDisplay = FontFamily(
 private val colors = darkColorScheme(
     primary = SeyirColors.accent,
     onPrimary = SeyirColors.onAccent,
-    primaryContainer = Color(0xFF3A1417),
+    primaryContainer = Color(0xFF3A141A),
     onPrimaryContainer = SeyirColors.accent,
     secondary = SeyirColors.textSecondary,
     onSecondary = SeyirColors.background,

@@ -173,7 +173,12 @@ class TvViewModel(
     var statusMessage by mutableStateOf<String?>(null)
 
     var availableUpdate by mutableStateOf<AppRelease?>(null)
+    var stagedUpdate by mutableStateOf<AppRelease?>(null)
+    var updateBannerDismissed by mutableStateOf(false)
     var updatingApp by mutableStateOf(false)
+    private var updateCandidates: List<AppRelease> = emptyList()
+    private var stagedApkFile: File? = null
+    private var updateStageJob: Job? = null
     var loadingPlayData by mutableStateOf<String?>(null)
     var loadingPlayLabel by mutableStateOf<String?>(null)
     var currentPlaylist by mutableStateOf<List<Playable>>(emptyList())
@@ -255,6 +260,7 @@ class TvViewModel(
     private var discoverHitsGeneration = 0
     private var discoverPlayGeneration = 0
     private var homeJob: Job? = null
+    private val homeCache = HashMap<String, List<HomePageList>>()
     private var playJob: Job? = null
     private var prefetchJob: Job? = null
     @Volatile
@@ -263,21 +269,23 @@ class TvViewModel(
     fun startup() {
         runtime.dohEnabled = storeState.settings.dnsOverHttps
         runtime.fragmentTlsEnabled = storeState.settings.fragmentTls
+        // Kick off independent network work alongside DEX plugin loading for faster cold start.
+        refreshDiscover()
+        if (storeState.settings.repositories.isNotEmpty()) refreshRepositories(quiet = true)
+        if (storeState.settings.shareAnonymousUsage) {
+            scope.launch { TvUsagePing.send(storeState.settings.installId, updateService.currentVersion, runtime.okHttp, isTvDevice) }
+        }
+        if (storeState.settings.checkAppUpdates) {
+            scope.launch { checkAndStageUpdate(manual = false) }
+        }
         scope.launch {
             withContext(Dispatchers.IO) { runtime.loadAllInstalled() }
             refreshProvidersState()
-            refreshDiscover()
-            if (storeState.settings.repositories.isNotEmpty()) refreshRepositories(quiet = true)
-            if (storeState.settings.shareAnonymousUsage) {
-                launch { TvUsagePing.send(storeState.settings.installId, updateService.currentVersion, runtime.okHttp, isTvDevice) }
-            }
-            if (storeState.settings.checkAppUpdates) {
-                launch { availableUpdate = runCatching { updateService.checkLatest() }.getOrNull() }
-            }
         }
     }
 
     private fun refreshProvidersState() {
+        homeCache.clear()
         installedPlugins.clear()
         installedPlugins.addAll(runtime.plugins)
         val disabled = storeState.settings.disabledProviders
@@ -298,11 +306,22 @@ class TvViewModel(
         screen = TvScreen.Browse
     }
 
-    fun loadHome(providerName: String) {
+    fun loadHome(providerName: String, force: Boolean = false) {
         val api = enabledApis.firstOrNull { it.name == providerName } ?: return
         selectedHomeProvider = providerName
-        updateStore { it.copy(settings = it.settings.copy(homeProvider = providerName)) }
+        if (storeState.settings.homeProvider != providerName) {
+            updateStoreAsync { it.copy(settings = it.settings.copy(homeProvider = providerName)) }
+        }
         homeJob?.cancel()
+        if (!force) {
+            homeCache[providerName]?.let { cached ->
+                homeRows.clear()
+                homeRows.addAll(cached)
+                homeLoading = false
+                homeError = null
+                return
+            }
+        }
         homeLoading = true
         homeError = null
         homeJob = scope.launch {
@@ -319,8 +338,10 @@ class TvViewModel(
                     }.flatMap { it.await() }
                 }
             }.onSuccess { rows ->
+                val clean = rows.filter { it.list.isNotEmpty() }
+                if (clean.isNotEmpty()) homeCache[providerName] = clean
                 homeRows.clear()
-                homeRows.addAll(rows.filter { it.list.isNotEmpty() })
+                homeRows.addAll(clean)
                 homeLoading = false
             }.onFailure { err ->
                 if (err is CancellationException) return@onFailure
@@ -455,7 +476,7 @@ class TvViewModel(
             refreshDiscover()
             return
         }
-        updateStore { cur ->
+        updateStoreAsync { cur ->
             val updated = (listOf(q) + cur.settings.recentSearches.filterNot { it.equals(q, ignoreCase = true) }).take(6)
             cur.copy(settings = cur.settings.copy(recentSearches = updated))
         }
@@ -1214,7 +1235,11 @@ class TvViewModel(
         if (urls.isEmpty()) return
         repoLoading = true
         scope.launch {
-            val fetched = urls.mapNotNull { u -> runCatching { runtime.fetchRepository(u) }.getOrNull() }
+            val fetched = coroutineScope {
+                urls.map { u -> async(Dispatchers.IO) { runCatching { runtime.fetchRepository(u) }.getOrNull() } }
+                    .awaitAll()
+                    .filterNotNull()
+            }
             loadedRepos.clear()
             loadedRepos.addAll(fetched)
             repoLoading = false
@@ -1326,19 +1351,68 @@ class TvViewModel(
     fun checkAppUpdates() {
         scope.launch {
             statusMessage = "Checking for Devuz updates..."
-            val found = updateService.checkLatest()
-            availableUpdate = found
-            statusMessage = if (found != null) "Update ${found.version} ready to install." else "Devuz is up to date (${updateService.currentVersion})."
+            val found = checkAndStageUpdate(manual = true)
+            statusMessage = when {
+                found == null -> "Devuz is up to date (${updateService.currentVersion})."
+                stagedUpdate?.version == found.version -> "Devuz ${found.version} is ready to install."
+                else -> "Update ${found.version} found — downloading in background…"
+            }
         }
+    }
+
+    private suspend fun checkAndStageUpdate(manual: Boolean): AppRelease? {
+        val candidates = runCatching { updateService.checkLatestReleases() }.getOrDefault(emptyList())
+        val found = candidates.firstOrNull()
+        updateCandidates = candidates
+        availableUpdate = found
+        if (found == null) {
+            stagedUpdate = null
+            stagedApkFile = null
+            return null
+        }
+        if (manual) updateBannerDismissed = false
+        if (stagedUpdate?.version == found.version && stagedApkFile?.isFile == true) return found
+        stagedUpdate = null
+        stagedApkFile = null
+        startBackgroundApkStaging(found, candidates)
+        return found
+    }
+
+    private fun startBackgroundApkStaging(release: AppRelease, candidates: List<AppRelease>) {
+        if (updateStageJob?.isActive == true && updatingApp) return
+        updateStageJob?.cancel()
+        updatingApp = true
+        updateStageJob = scope.launch {
+            runCatching { updateService.stageWithFallback(candidates) }
+                .onSuccess { apk ->
+                    stagedApkFile = apk
+                    stagedUpdate = release
+                    updatingApp = false
+                }
+                .onFailure {
+                    updatingApp = false
+                }
+        }
+    }
+
+    fun dismissUpdateBanner() {
+        updateBannerDismissed = true
     }
 
     fun downloadAndLaunchUpdate(onReadyToInstall: (File) -> Unit) {
         val rel = availableUpdate ?: return
+        stagedApkFile?.takeIf { stagedUpdate?.version == rel.version && it.isFile }?.let { cached ->
+            onReadyToInstall(cached)
+            return
+        }
+        val candidates = updateCandidates.ifEmpty { listOf(rel) }
         updatingApp = true
         statusMessage = "Downloading Devuz ${rel.version}..."
         scope.launch {
-            runCatching { updateService.downloadAndVerifyApk(rel) }
+            runCatching { updateService.stageWithFallback(candidates) }
                 .onSuccess { apk ->
+                    stagedApkFile = apk
+                    stagedUpdate = rel
                     updatingApp = false
                     statusMessage = null
                     onReadyToInstall(apk)
@@ -1357,6 +1431,13 @@ class TvViewModel(
 
     private fun updateStore(transform: (TvStateFile) -> TvStateFile) {
         storeState = store.update(transform)
+    }
+
+    private fun updateStoreAsync(transform: (TvStateFile) -> TvStateFile) {
+        scope.launch(Dispatchers.IO) {
+            val updated = store.update(transform)
+            withContext(Dispatchers.Main) { storeState = updated }
+        }
     }
 
     private object TvEpisodeLabels : EpisodeLabels {

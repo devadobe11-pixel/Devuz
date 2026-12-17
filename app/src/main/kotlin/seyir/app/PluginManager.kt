@@ -259,12 +259,18 @@ class PluginManager(
             .getOrElse { throw IllegalArgumentException(I18n.current.invalidPlugin(it.message)) }
         // Statik uyumluluk denetimi: eklentinin başvurduğu sınıflar Seyir'de yoksa hiçbir şeye dokunulmadan reddedilir
         val compatibility = PluginCompatibility.check(jar)
-        require(compatibility.compatible) { I18n.current.pluginIncompatible(compatibility.describeMissing()) }
+        require(compatibility.compatible) {
+            seyir.shared.RepositorySpecs.unsupportedMetaPluginReason(name, compatibility.missingClasses)
+                ?: I18n.current.pluginIncompatible(compatibility.describeMissing())
+        }
         return Staged(jar, name, source, temps.toList())
     }
 
     /** Depo kaydındaki dosyayı indirip (sha256 varsa doğrulayıp) aşamalar. */
     private suspend fun downloadAndStage(entry: RepositoryPlugin, source: String): Staged {
+        seyir.shared.RepositorySpecs.unsupportedMetaPluginReason(entry.name ?: entry.internalName)?.let {
+            throw IllegalArgumentException(it)
+        }
         val temps = mutableListOf<File>()
         try {
             val tmp = File.createTempFile("seyir-eklenti-", ".tmp").also { temps += it }

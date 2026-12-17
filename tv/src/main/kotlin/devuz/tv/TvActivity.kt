@@ -23,7 +23,12 @@ import androidx.core.view.WindowInsetsControllerCompat
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
+import okio.Path.Companion.toOkioPath
+import java.io.File
 import com.lagradost.cloudstream3.CommonActivity
 import devuz.tv.data.TvStore
 import devuz.tv.runtime.TvPluginRuntime
@@ -47,6 +52,14 @@ class DevuzTvApp : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
             .components { add(OkHttpNetworkFetcherFactory(callFactory = { runtime.okHttp })) }
+            .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.18).build() }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(File(cacheDir, "images").toOkioPath())
+                    .maxSizeBytes(50L * 1024 * 1024)
+                    .build()
+            }
+            .crossfade(160)
             .build()
 }
 
@@ -80,7 +93,15 @@ class TvActivity : ComponentActivity() {
                     appVersion = BuildConfig.VERSION_NAME,
                     inPipMode = inPipMode,
                     onLaunchVoice = ::launchVoiceInput,
-                    onInstallApk = { apk -> startActivity(updateService.installApkIntent(apk)) },
+                    onInstallApk = { apk ->
+                        if (updateService.canRequestPackageInstalls()) {
+                            startActivity(updateService.installApkIntent(apk))
+                        } else {
+                            vm.statusMessage = "Allow 'Install unknown apps' for Devuz, then tap Install again."
+                            runCatching { startActivity(updateService.manageUnknownSourcesIntent()) }
+                                .onFailure { startActivity(updateService.installApkIntent(apk)) }
+                        }
+                    },
                     onEnterPip = ::tryEnterPip,
                     onSetFullscreen = ::setPlayerFullscreen,
                     onShareText = ::shareInvite,

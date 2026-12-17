@@ -510,7 +510,7 @@ fun TvPlayerScreen(
 
     LaunchedEffect(showOverlay, activeMenu, isPlaying, party.chatOpen, scrubbing, vm.loadingPlayData, interactionTick) {
         if (showOverlay && activeMenu == null && !party.chatOpen && !scrubbing && isPlaying && vm.loadingPlayData == null) {
-            delay(4000L)
+            delay(2500L)
             showOverlay = false
         }
     }
@@ -1056,8 +1056,8 @@ fun TvPlayerScreen(
                                 },
                             )
                         } else {
-                            Box(modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(TvColors.Outline)) {
-                                Box(modifier = Modifier.fillMaxWidth(pct).height(4.dp).background(TvColors.Accent))
+                            Box(modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x44FFFFFF))) {
+                                Box(modifier = Modifier.fillMaxWidth(pct).height(4.dp).background(Color.White))
                             }
                         }
 
@@ -1310,16 +1310,17 @@ private fun YoutubeSeekBar(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .offset { IntOffset(previewX, -48) }
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xEE141419))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xE0181013))
+                    .border(1.dp, TvColors.Hairline, RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 Text(formatTime((fraction * durationMs).toLong()), color = TvColors.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
 
-        Box(modifier = Modifier.fillMaxWidth().height(trackHeight).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF))) {
-            Box(modifier = Modifier.fillMaxWidth(fraction).height(trackHeight).background(TvColors.Accent))
+        Box(modifier = Modifier.fillMaxWidth().height(trackHeight).clip(RoundedCornerShape(3.dp)).background(Color(0x44FFFFFF))) {
+            Box(modifier = Modifier.fillMaxWidth(fraction).height(trackHeight).background(Color.White))
         }
         val thumbOffsetX = (fraction * (barWidthPx - thumbPx).coerceAtLeast(0f)).roundToInt()
         Box(
@@ -1327,7 +1328,7 @@ private fun YoutubeSeekBar(
                 .offset { IntOffset(thumbOffsetX, 0) }
                 .size(thumbSize)
                 .clip(CircleShape)
-                .background(TvColors.Accent),
+                .background(Color.White),
         )
     }
 }

@@ -5,9 +5,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +78,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEvent
@@ -86,9 +90,11 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -311,38 +317,44 @@ private fun AppShell(controller: AppController, window: ComposeWindow, fullscree
     val t = LocalStrings.current
     val navigator = controller.navigator
     Box(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxSize().background(SeyirColors.background)) {
-            NavRail(navigator, onWatchPartyClick = controller::openWatchParty, onBrandClick = controller::openSupport)
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    // Geri düğmesi içerikten önce kurulur ki Tab sırasında içerikten önce gelsin; zIndex
-                    // ile yine de içeriğin üstünde çizilir
-                    if (navigator.canGoBack) {
-                        Box(Modifier.zIndex(1f).padding(start = 20.dp, top = 18.dp)) {
-                            QuietIconButton(Icons.AutoMirrored.Rounded.ArrowBack, t.back, filled = true, tint = SeyirColors.text) {
-                                navigator.back()
-                            }
-                        }
-                    }
-                    if (!controller.ready) {
-                        CenteredLoading(controller.status)
-                    } else {
-                        when (val screen = navigator.current) {
-                            Screen.Home -> HomeScreen(controller)
-                            Screen.Search -> SearchScreen(controller)
-                            Screen.History -> HistoryScreen(controller)
-                            Screen.Bookmarks -> BookmarksScreen(controller)
-                            Screen.Downloads -> DownloadsScreen(controller)
-                            Screen.WatchParty -> WatchPartyScreen(controller)
-                            Screen.Plugins -> PluginsScreen(controller)
-                            Screen.Guide -> GuideScreen(controller)
-                            Screen.Settings -> SettingsScreen(controller)
-                            is Screen.Detail -> DetailScreen(controller, screen)
+        Column(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color(0xFF190C11),
+                    0.38f to SeyirColors.background,
+                    1f to Color(0xFF090507),
+                ),
+            ),
+        ) {
+            TvTopNav(navigator, onWatchPartyClick = controller::openWatchParty, onBrandClick = controller::openSupport)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                // Geri düğmesi içerikten önce kurulur ki Tab sırasında içerikten önce gelsin; zIndex
+                // ile yine de içeriğin üstünde çizilir
+                if (navigator.canGoBack) {
+                    Box(Modifier.zIndex(1f).padding(start = 24.dp, top = 18.dp)) {
+                        QuietIconButton(Icons.AutoMirrored.Rounded.ArrowBack, t.back, filled = true, tint = SeyirColors.text) {
+                            navigator.back()
                         }
                     }
                 }
-                StatusBar(controller)
+                if (!controller.ready) {
+                    CenteredLoading(controller.status)
+                } else {
+                    when (val screen = navigator.current) {
+                        Screen.Home -> HomeScreen(controller)
+                        Screen.Search -> SearchScreen(controller)
+                        Screen.History -> HistoryScreen(controller)
+                        Screen.Bookmarks -> BookmarksScreen(controller)
+                        Screen.Downloads -> DownloadsScreen(controller)
+                        Screen.WatchParty -> WatchPartyScreen(controller)
+                        Screen.Plugins -> PluginsScreen(controller)
+                        Screen.Guide -> GuideScreen(controller)
+                        Screen.Settings -> SettingsScreen(controller)
+                        is Screen.Detail -> DetailScreen(controller, screen)
+                    }
+                }
             }
+            StatusBar(controller)
         }
         // Uygulama içi oynatıcı bütün pencereyi kaplar
         if (controller.playback.embedded.open) PlayerScreen(controller, window, fullscreen)
@@ -404,9 +416,9 @@ private fun WhatsNewDialog(
     }
 }
 
-/** Sol ray: üstte tıklanabilir simge (Destek'e gider), ortada ana ekranlar, en altta Ayarlar. */
+/** Apple TV tarzı üst gezinme çubuğu: solda Devuz logosu, ortada cam sekme kapsülü, sağda rehber ve ayarlar. */
 @Composable
-internal fun NavRail(
+internal fun TvTopNav(
     navigator: Navigator,
     onWatchPartyClick: () -> Unit = { navigator.root(Screen.WatchParty) },
     onBrandClick: () -> Unit,
@@ -414,78 +426,126 @@ internal fun NavRail(
     val root = navigator.stack.first()
     val brandInteraction = remember { MutableInteractionSource() }
     val brandHovered by brandInteraction.collectIsHoveredAsState()
-    val brandShape = RoundedCornerShape(12.dp)
-    Column(
-        Modifier.fillMaxHeight().width(88.dp).background(SeyirColors.background)
+    val brandShape = RoundedCornerShape(50)
+    Row(
+        Modifier.fillMaxWidth().height(68.dp)
+            .background(Brush.verticalGradient(listOf(Color(0xFF1C0E13), SeyirColors.background)))
             .drawBehind {
-                drawLine(SeyirColors.hairline, Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1f)
+                drawLine(SeyirColors.hairline, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1f)
             }
-            .padding(vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = PageGutter),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
-            Modifier.width(72.dp).clip(brandShape)
-                .background(if (brandHovered) SeyirColors.surface else Color.Transparent)
+        Row(
+            Modifier.clip(brandShape)
+                .background(if (brandHovered) Color.White.copy(alpha = 0.09f) else Color.Transparent)
                 .focusRing(brandInteraction, brandShape)
                 .hoverable(brandInteraction)
                 .clickable(brandInteraction, indication = null, role = Role.Button, onClick = onBrandClick)
-                .padding(vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            Image(painterResource("devuz-mark.png"), "Devuz", Modifier.size(32.dp))
-            Spacer(Modifier.height(6.dp))
-            Text("Devuz", style = MaterialTheme.typography.labelLarge, color = SeyirColors.text)
+            Image(painterResource("devuz-mark.png"), "Devuz", Modifier.size(26.dp))
+            Text("Devuz", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = SeyirColors.text)
         }
-        Spacer(Modifier.height(14.dp))
-        navItems.forEach { item ->
-            NavRailItem(item, root == item.screen) {
-                if (item.screen == Screen.WatchParty) onWatchPartyClick() else navigator.root(item.screen)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Row(
+                Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.055f))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                navItems.forEach { item ->
+                    TopNavTab(item, root == item.screen) {
+                        if (item.screen == Screen.WatchParty) onWatchPartyClick() else navigator.root(item.screen)
+                    }
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
-        NavRailItem(guideItem, root == guideItem.screen) { navigator.root(guideItem.screen) }
-        NavRailItem(settingsItem, root == settingsItem.screen) { navigator.root(settingsItem.screen) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TopNavUtilityButton(guideItem, root == guideItem.screen) { navigator.root(guideItem.screen) }
+            TopNavUtilityButton(settingsItem, root == settingsItem.screen) { navigator.root(settingsItem.screen) }
+        }
     }
 }
 
 @Composable
-private fun NavRailItem(item: NavItem, selected: Boolean, onClick: () -> Unit) {
+private fun TopNavTab(item: NavItem, selected: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(50)
     val background by animateColorAsState(
         when {
-            selected -> SeyirColors.surfaceHigh
-            hovered -> SeyirColors.surface
+            selected -> SeyirColors.primarySurface
+            hovered -> Color.White.copy(alpha = 0.11f)
             else -> Color.Transparent
         },
         tween(160),
     )
     val content = when {
-        selected -> SeyirColors.text
-        hovered -> SeyirColors.textSecondary
-        else -> SeyirColors.textMuted
+        selected -> SeyirColors.onPrimarySurface
+        hovered -> SeyirColors.text
+        else -> SeyirColors.textSecondary
     }
-    Column(
-        Modifier.size(72.dp, 60.dp)
+    Row(
+        Modifier.height(34.dp)
             .clip(shape)
             .background(background)
             .focusRing(interaction, shape)
             .hoverable(interaction)
             .clickable(interaction, indication = null, role = Role.Tab, onClick = onClick)
-            .semantics { this.selected = selected },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+            .semantics { this.selected = selected }
+            .padding(horizontal = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(if (selected) item.selectedIcon else item.icon, null, tint = if (selected) SeyirColors.accent else content, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.height(5.dp))
+        Icon(if (selected) item.selectedIcon else item.icon, null, tint = content, modifier = Modifier.size(17.dp))
         Text(
             item.label(LocalStrings.current),
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, letterSpacing = 0.sp),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                letterSpacing = 0.sp,
+            ),
             color = content,
             maxLines = 1,
         )
+    }
+}
+
+@Composable
+private fun TopNavUtilityButton(item: NavItem, selected: Boolean, onClick: () -> Unit) {
+    val label = item.label(LocalStrings.current)
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val background by animateColorAsState(
+        when {
+            selected -> SeyirColors.primarySurface
+            hovered -> Color.White.copy(alpha = 0.14f)
+            else -> Color.White.copy(alpha = 0.06f)
+        },
+        tween(150),
+    )
+    val tint = if (selected) SeyirColors.onPrimarySurface else if (hovered) SeyirColors.text else SeyirColors.textSecondary
+    Box(
+        Modifier.size(38.dp)
+            .clip(CircleShape)
+            .background(background)
+            .border(1.dp, Color.White.copy(alpha = if (selected) 0f else 0.12f), CircleShape)
+            .focusRing(interaction, CircleShape)
+            .hoverable(interaction)
+            .clickable(interaction, indication = null, role = Role.Tab, onClick = onClick)
+            .semantics {
+                this.selected = selected
+                this.contentDescription = label
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(if (selected) item.selectedIcon else item.icon, null, tint = tint, modifier = Modifier.size(19.dp))
     }
 }
 
@@ -527,8 +587,8 @@ private fun StatusBar(controller: AppController) {
             SeyirButton(t.later, { controller.updates.dismissed = true }, kind = ButtonKind.Quiet)
             Spacer(Modifier.width(8.dp))
             val buttonLabel = when {
-                isStaged -> t.restartToUpdate
-                seyir.core.AppUpdate.installerFor(update) != null -> t.update
+                isStaged && controller.updates.willSelfRestart(update) -> t.restartToUpdate
+                isStaged || seyir.core.AppUpdate.packageFor(update) != null -> t.update
                 else -> t.releasePage
             }
             SeyirButton(

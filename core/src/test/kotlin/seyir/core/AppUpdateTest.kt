@@ -80,6 +80,29 @@ class AppUpdateTest {
         assertTrue(AppUpdate.hasPlatformAsset(built, "Mac OS X"))
         assertTrue(AppUpdate.hasPlatformAsset(built, "Linux"))
         assertEquals("SHA256SUMS-windows.txt", AppUpdate.checksumAssetFor(built)?.key)
+
+        val multi = built.copy(
+            assets = built.assets + mapOf(
+                "Devuz-1.0.4-macos-x64.dmg" to "https://api.github.com/a/5",
+                "SHA256SUMS-macos.txt" to "https://api.github.com/a/6",
+                "devuz-linux-x64.flatpak" to "https://api.github.com/a/7",
+                "SHA256SUMS-flatpak.txt" to "https://api.github.com/a/8",
+                "SHA256SUMS-linux.txt" to "https://api.github.com/a/9",
+            ),
+        )
+        assertEquals("Devuz-1.0.4-macos-arm64.dmg", AppUpdate.packageFor(multi, "Mac OS X", "aarch64")?.name)
+        assertEquals("Devuz-1.0.4-macos-x64.dmg", AppUpdate.packageFor(multi, "Mac OS X", "x86_64")?.name)
+        assertEquals("SHA256SUMS-macos.txt", AppUpdate.checksumAssetFor(multi, UpdatePackageKind.MACOS_DMG)?.key)
+        assertEquals(
+            "devuz-linux-x64.flatpak",
+            AppUpdate.packageFor(multi, "Linux", "amd64", UpdatePackageKind.LINUX_FLATPAK)?.name,
+        )
+        assertEquals("SHA256SUMS-flatpak.txt", AppUpdate.checksumAssetFor(multi, UpdatePackageKind.LINUX_FLATPAK)?.key)
+        assertEquals(
+            "devuz_1.0.4_amd64.deb",
+            AppUpdate.packageFor(multi, "Linux", "amd64", UpdatePackageKind.LINUX_DEB)?.name,
+        )
+        assertEquals("SHA256SUMS-linux.txt", AppUpdate.checksumAssetFor(multi, UpdatePackageKind.LINUX_DEB)?.key)
     }
 
     @Test

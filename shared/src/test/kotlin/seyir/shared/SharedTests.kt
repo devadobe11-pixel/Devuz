@@ -65,6 +65,12 @@ class SharedTests {
             ),
             RepositorySpecs.repositoryUrls("https://github.com/user/repo"),
         )
+        assertEquals(RepositorySpecs.MEGA_PROVIDER_NOTICE, RepositorySpecs.unsupportedMetaPluginReason("MegaProvider"))
+        assertEquals(
+            RepositorySpecs.MEGA_PROVIDER_NOTICE,
+            RepositorySpecs.unsupportedMetaPluginReason("Other", listOf("com.lagradost.cloudstream3.plugins.RepositoryManager")),
+        )
+        assertEquals(null, RepositorySpecs.unsupportedMetaPluginReason("CineStream"))
     }
 
     @Test

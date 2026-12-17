@@ -61,7 +61,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -253,12 +255,11 @@ fun HomeScreen(controller: AppController) {
             }
         }
 
-        // Pano üzerinde duran araç çubuğu
+        // Pano üzerinde sağ üstte yüzen cam araç çubuğu
         Row(
-            Modifier.fillMaxWidth().padding(start = PageGutter, end = PageGutter, top = 22.dp),
+            Modifier.fillMaxWidth().padding(start = PageGutter, end = PageGutter, top = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(t.navHome, style = MaterialTheme.typography.titleSmall, color = SeyirColors.text)
             Spacer(Modifier.weight(1f))
             SupportPill(t.supportPill) { controller.openSupport() }
             Spacer(Modifier.width(8.dp))
@@ -305,18 +306,19 @@ private fun HomeHero(controller: AppController, api: MainAPI, feed: HomeFeed, fe
         feed.details[item.url] = response
     }
 
-    Box(Modifier.fillMaxWidth().height(424.dp).hoverable(interaction)) {
+    val heroShadow = Shadow(Color.Black.copy(alpha = 0.65f), Offset(0f, 2f), 12f)
+    Box(Modifier.fillMaxWidth().height(492.dp).hoverable(interaction)) {
         Crossfade(item, animationSpec = tween(700)) { shown ->
             val detail = feed.details[shown.url]
             HeroArt(shown, detail)
         }
         val detail = feed.details[item.url]
         Column(
-            Modifier.align(Alignment.BottomStart).padding(start = PageGutter, bottom = 36.dp).widthIn(max = 620.dp)
+            Modifier.align(Alignment.BottomStart).padding(start = PageGutter, bottom = 40.dp).widthIn(max = 640.dp)
         ) {
             Text(
                 displayTitle(detail?.name ?: item.name),
-                style = MaterialTheme.typography.displayLarge,
+                style = MaterialTheme.typography.displayLarge.copy(shadow = heroShadow),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -335,13 +337,13 @@ private fun HomeHero(controller: AppController, api: MainAPI, feed: HomeFeed, fe
                 Spacer(Modifier.height(12.dp))
                 Text(
                     plot,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyLarge.copy(shadow = heroShadow),
                     color = SeyirColors.textSecondary,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(26.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 HeroPlayButton(controller, api, item, detail)
                 SeyirButton(t.details, {
@@ -351,7 +353,7 @@ private fun HomeHero(controller: AppController, api: MainAPI, feed: HomeFeed, fe
         }
         if (featured.size > 1) {
             Row(
-                Modifier.align(Alignment.BottomEnd).padding(end = PageGutter, bottom = 24.dp),
+                Modifier.align(Alignment.BottomEnd).padding(end = PageGutter, bottom = 28.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -371,10 +373,10 @@ private fun HeroArt(item: SearchResponse, detail: LoadResponse?) {
         if (backdrop == null && !poster.isNullOrBlank()) {
             Poster(
                 poster,
-                Modifier.align(Alignment.TopEnd).padding(end = PageGutter, top = 76.dp).height(300.dp).aspectRatio(2f / 3f)
-                    .shadow(28.dp, PosterShape, ambientColor = Color.Black, spotColor = Color.Black)
+                Modifier.align(Alignment.TopEnd).padding(end = PageGutter, top = 84.dp).height(340.dp).aspectRatio(2f / 3f)
+                    .shadow(32.dp, PosterShape, ambientColor = Color.Black, spotColor = Color.Black)
                     .clip(PosterShape)
-                    .border(1.dp, SeyirColors.hairline, PosterShape),
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), PosterShape),
                 detail?.posterHeaders ?: item.posterHeaders,
             )
         }
@@ -440,16 +442,16 @@ private fun ContinueRow(controller: AppController) {
     }
 }
 
-/** Destek düğmesi: sağlayıcı seçicinin hemen solunda duran yarı saydam hap. */
+/** Destek düğmesi: sağlayıcı seçicinin hemen solunda duran yarı saydam cam hap. */
 @Composable
 internal fun SupportPill(label: String, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(50)
     Row(
         Modifier.height(40.dp).clip(shape)
-            .background(if (hovered) SeyirColors.surfaceHigh else SeyirColors.surface.copy(alpha = 0.86f))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .background(if (hovered) SeyirColors.surfaceHover.copy(alpha = 0.92f) else SeyirColors.surface.copy(alpha = 0.78f))
+            .border(1.dp, Color.White.copy(alpha = if (hovered) 0.24f else 0.14f), shape)
             .focusRing(interaction, shape)
             .hoverable(interaction)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
@@ -462,7 +464,7 @@ internal fun SupportPill(label: String, onClick: () -> Unit) {
     }
 }
 
-/** Sağlayıcı seçici: araç çubuğunda yarı saydam hap. */
+/** Sağlayıcı seçici: araç çubuğunda yarı saydam cam hap. */
 @Composable
 private fun HomeTypePicker(selected: MediaTypeFilter, onSelect: (MediaTypeFilter) -> Unit) {
     val t = LocalStrings.current
@@ -475,16 +477,16 @@ private fun HomeTypePicker(selected: MediaTypeFilter, onSelect: (MediaTypeFilter
     var open by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(50)
     Box {
         Row(
             Modifier.height(40.dp).clip(shape)
-                .background(if (hovered) SeyirColors.surfaceHigh else SeyirColors.surface.copy(alpha = 0.86f))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+                .background(if (hovered) SeyirColors.surfaceHover.copy(alpha = 0.92f) else SeyirColors.surface.copy(alpha = 0.78f))
+                .border(1.dp, Color.White.copy(alpha = if (hovered) 0.24f else 0.14f), shape)
                 .focusRing(interaction, shape)
                 .hoverable(interaction)
                 .clickable(interaction, indication = null, role = Role.DropdownList) { open = true }
-                .padding(start = 14.dp, end = 10.dp),
+                .padding(start = 15.dp, end = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -498,7 +500,7 @@ private fun HomeTypePicker(selected: MediaTypeFilter, onSelect: (MediaTypeFilter
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             containerColor = SeyirColors.surfaceHigh,
             border = BorderStroke(1.dp, SeyirColors.hairline),
         ) {
@@ -520,16 +522,16 @@ fun ProviderPicker(providers: List<MainAPI>, selected: MainAPI, onSelect: (MainA
     var open by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(50)
     Box {
         Row(
             Modifier.height(40.dp).clip(shape)
-                .background(if (hovered) SeyirColors.surfaceHigh else SeyirColors.surface.copy(alpha = 0.86f))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+                .background(if (hovered) SeyirColors.surfaceHover.copy(alpha = 0.92f) else SeyirColors.surface.copy(alpha = 0.78f))
+                .border(1.dp, Color.White.copy(alpha = if (hovered) 0.24f else 0.14f), shape)
                 .focusRing(interaction, shape)
                 .hoverable(interaction)
                 .clickable(interaction, indication = null, role = Role.DropdownList) { open = true }
-                .padding(start = 16.dp, end = 10.dp),
+                .padding(start = 16.dp, end = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(LocalStrings.current.pluginLabel, style = MaterialTheme.typography.labelSmall, color = SeyirColors.textMuted)

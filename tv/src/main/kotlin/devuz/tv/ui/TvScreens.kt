@@ -1304,7 +1304,7 @@ private fun WatchPartyTabChatCard(party: devuz.tv.runtime.AndroidWatchPartyServi
                     accent = true,
                     enabled = chatDraft.isNotBlank(),
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = TvColors.OnAccent, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = TvColors.OnPrimarySurface, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -1498,7 +1498,7 @@ private fun TvDetailScreen(vm: TvViewModel, detailScreen: TvScreen.Detail) {
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (isThisLoading) {
-                                    CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = TvColors.OnAccent)
+                                    CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = TvColors.OnPrimarySurface)
                                     Text("Loading...")
                                 } else {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1565,7 +1565,7 @@ private fun TvDetailScreen(vm: TvViewModel, detailScreen: TvScreen.Detail) {
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(ep.title, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 if (epLoading) {
-                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = TvColors.OnAccent)
+                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = TvColors.OnPrimarySurface)
                                 } else {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", modifier = Modifier.size(18.dp))
                                 }

@@ -1435,8 +1435,8 @@ class TvViewModel(
 
     private fun updateStoreAsync(transform: (TvStateFile) -> TvStateFile) {
         scope.launch(Dispatchers.IO) {
-            val updated = store.update(transform)
-            withContext(Dispatchers.Main) { storeState = updated }
+            store.update(transform)
+            withContext(Dispatchers.Main) { storeState = store.state }
         }
     }
 

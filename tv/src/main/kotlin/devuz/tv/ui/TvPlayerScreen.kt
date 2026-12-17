@@ -1145,7 +1145,7 @@ fun TvPlayerScreen(
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         if (loadingNext) {
-                                            CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp, color = TvColors.OnAccent)
+                                            CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp, color = TvColors.Accent)
                                             Text("Loading...", fontSize = 12.sp)
                                         } else {
                                             Text("Next Ep", fontSize = 12.sp)
@@ -1624,7 +1624,7 @@ private fun PlayerWatchPartyDrawer(vm: TvViewModel, modifier: Modifier = Modifie
                 enabled = draft.isNotBlank(),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
             ) {
-                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = TvColors.OnAccent, modifier = Modifier.size(16.dp))
+                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = TvColors.OnPrimarySurface, modifier = Modifier.size(16.dp))
             }
         }
 

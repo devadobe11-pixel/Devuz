@@ -830,30 +830,49 @@ fun TvPlayerScreen(
             }
 
             if (showOverlay && !party.chatOpen) {
+                val overlayShadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), 8f)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(Color(0xC8000000), Color.Transparent, Color(0xD8000000))
+                                colors = listOf(Color(0xB80A0608), Color.Transparent, Color(0xCE0A0608))
                             )
                         )
-                        .padding(horizontal = if (isTv) 36.dp else 16.dp, vertical = if (isTv) 28.dp else 14.dp),
+                        .padding(horizontal = if (isTv) 32.dp else 16.dp, vertical = if (isTv) 24.dp else 14.dp),
                 ) {
                     // Top bar
                     Row(
                         modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         if (!isTv) {
-                            IconButton(onClick = onClose) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = TvColors.Text)
+                            IconButton(
+                                onClick = onClose,
+                                modifier = Modifier.size(40.dp).appleTvGlass(CircleShape),
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(session.showName, color = TvColors.Text, fontSize = if (isTv) 24.sp else 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${session.playable.title} · ${currentLink.name}", color = TvColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                session.showName,
+                                color = Color.White,
+                                fontSize = if (isTv) 24.sp else 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                style = androidx.compose.ui.text.TextStyle(shadow = overlayShadow),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "${session.playable.title} · ${currentLink.name}",
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 12.sp,
+                                style = androidx.compose.ui.text.TextStyle(shadow = overlayShadow),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (party.active) {
@@ -911,27 +930,33 @@ fun TvPlayerScreen(
                         }
                     }
 
-                    // Center mobile Play / Pause & -10s / +10s circles
+                    // Center mobile frosted Apple orbs: -10s / Play-Pause / +10s
                     if (!isTv && !party.isParticipant && vm.loadingPlayData == null && !isBuffering) {
                         Row(
                             modifier = Modifier.align(Alignment.Center),
-                            horizontalArrangement = Arrangement.spacedBy(36.dp),
+                            horizontalArrangement = Arrangement.spacedBy(28.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CircleOverlayBtn(Icons.Rounded.Replay10, "-10s", 46.dp) { seekByMs(-10_000L) }
+                            CircleOverlayBtn(Icons.Rounded.Replay10, "-10s", 48.dp) { seekByMs(-10_000L) }
                             CircleOverlayBtn(
                                 if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 if (isPlaying) "Pause" else "Play",
-                                62.dp,
+                                68.dp,
                             ) {
                                 if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                             }
-                            CircleOverlayBtn(Icons.Rounded.Forward10, "+10s", 46.dp) { seekByMs(10_000L) }
+                            CircleOverlayBtn(Icons.Rounded.Forward10, "+10s", 48.dp) { seekByMs(10_000L) }
                         }
                     }
 
-                    // Bottom bar & menus
-                    Column(modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+                    // Bottom floating smoked-glass dock & menus
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .appleTvGlass(RoundedCornerShape(22.dp), elevated = true)
+                            .padding(horizontal = if (isTv) 20.dp else 16.dp, vertical = if (isTv) 14.dp else 12.dp),
+                    ) {
                         when (activeMenu) {
                             "sources" -> {
                                 Text("Stream Sources", color = TvColors.TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
@@ -1061,18 +1086,34 @@ fun TvPlayerScreen(
                             }
                         }
 
+                        val curMs = if (scrubbing && durationMs > 0L) (scrubFraction * durationMs).toLong() else positionMs
+                        val timeStyle = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "${formatTime(if (scrubbing && durationMs > 0L) (scrubFraction * durationMs).toLong() else positionMs)} / ${formatTime(durationMs)}",
-                                color = TvColors.TextSecondary,
+                                formatTime(curMs),
+                                color = Color.White.copy(alpha = 0.88f),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
+                                style = timeStyle,
                             )
-                            if (party.isParticipant) Text("Synced to host", color = TvColors.AccentHover, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (party.isParticipant) {
+                                    Text("Synced to host", color = TvColors.AccentHover, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                if (durationMs > 0L) {
+                                    Text(
+                                        "-${formatTime((durationMs - curMs).coerceAtLeast(0L))}",
+                                        color = Color.White.copy(alpha = 0.64f),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        style = timeStyle,
+                                    )
+                                }
+                            }
                         }
 
                         val playerBarItems: @Composable () -> Unit = {
@@ -1237,9 +1278,9 @@ private fun TvFocusableSeekBar(
                 .fillMaxWidth()
                 .height(trackHeight)
                 .clip(RoundedCornerShape(4.dp))
-                .background(if (focused) Color(0x88FFFFFF) else TvColors.Outline),
+                .background(if (focused) Color(0x66FFFFFF) else Color(0x38FFFFFF)),
         ) {
-            Box(modifier = Modifier.fillMaxWidth(fraction).height(trackHeight).background(TvColors.Accent))
+            Box(modifier = Modifier.fillMaxWidth(fraction).height(trackHeight).background(Color.White))
         }
         val thumbX = (fraction * (barWidthPx - thumbPx).coerceAtLeast(0f)).roundToInt()
         Box(
@@ -1247,7 +1288,7 @@ private fun TvFocusableSeekBar(
                 .offset { IntOffset(thumbX, 0) }
                 .size(thumbSize)
                 .clip(CircleShape)
-                .background(if (focused) TvColors.Text else TvColors.Accent),
+                .background(Color.White),
         )
         if (focused) {
             Text(
@@ -1256,10 +1297,9 @@ private fun TvFocusableSeekBar(
                 fontSize = 11.sp,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset { IntOffset(0, -18) }
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xCC111116))
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                    .offset { IntOffset(0, -22) }
+                    .appleTvGlass(RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
             )
         }
     }
@@ -1356,10 +1396,9 @@ private fun CircleOverlayBtn(
         onClick = onClick,
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
-            .background(Color(0x88000000)),
+            .appleTvGlass(CircleShape, elevated = true),
     ) {
-        Icon(icon, contentDescription = description, tint = TvColors.Text, modifier = Modifier.size(size * 0.56f))
+        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(size * 0.54f))
     }
 }
 

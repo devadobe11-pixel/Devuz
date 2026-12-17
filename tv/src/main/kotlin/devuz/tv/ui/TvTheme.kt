@@ -2,6 +2,7 @@ package devuz.tv.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +30,10 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +50,24 @@ import androidx.tv.material3.darkColorScheme
 import coil3.compose.AsyncImage
 
 val LocalIsTv = compositionLocalOf { false }
+
+internal fun Modifier.appleTvGlass(shape: Shape, elevated: Boolean = false): Modifier = this
+    .shadow(if (elevated) 20.dp else 10.dp, shape)
+    .clip(shape)
+    .background(
+        Brush.verticalGradient(
+            0f to Color(if (elevated) 0xE224151A else 0xC61D1216),
+            1f to Color(if (elevated) 0xEE120B0E else 0xD6120B0E),
+        ),
+    )
+    .border(
+        1.dp,
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = if (elevated) 0.24f else 0.18f),
+            1f to Color.White.copy(alpha = 0.08f),
+        ),
+        shape,
+    )
 
 object TvColors {
     val Background = Color(0xFF0E090B)
@@ -394,39 +416,41 @@ fun TvPosterCard(
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
                             .height(3.dp)
-                            .background(Color(0xAA000000)),
+                            .background(Color(0x55FFFFFF)),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(progress.coerceIn(0.03f, 1f))
                                 .height(3.dp)
-                                .background(TvColors.Accent),
+                                .background(Color.White),
                         )
                     }
                 }
             }
         }
+        val cardShape = RoundedCornerShape(14.dp)
         if (isTv) {
             Surface(
                 onClick = onClick,
                 modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
-                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+                shape = ClickableSurfaceDefaults.shape(cardShape),
                 colors = ClickableSurfaceDefaults.colors(
                     containerColor = TvColors.Surface,
                     focusedContainerColor = TvColors.SurfaceHigh,
                 ),
                 border = ClickableSurfaceDefaults.border(
-                    border = Border(BorderStroke(1.dp, TvColors.Outline)),
-                    focusedBorder = Border(BorderStroke(3.dp, TvColors.Accent)),
+                    border = Border(BorderStroke(1.dp, TvColors.Hairline)),
+                    focusedBorder = Border(BorderStroke(2.5.dp, Color.White)),
                 ),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.055f),
             ) { cardContent() }
         } else {
             M3Surface(
                 onClick = onClick,
                 modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
-                shape = RoundedCornerShape(12.dp),
+                shape = cardShape,
                 color = TvColors.Surface,
+                border = BorderStroke(1.dp, TvColors.Hairline),
             ) { cardContent() }
         }
         Text(

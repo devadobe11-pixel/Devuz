@@ -5,7 +5,9 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -76,8 +78,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -168,37 +172,41 @@ private fun TvRailLayout(
     onInstallApk: (File) -> Unit,
     onShareText: (String, String) -> Unit,
 ) {
-    var railFocused by remember { mutableStateOf(false) }
-    Box(modifier = Modifier.fillMaxSize().background(TvColors.Background)) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 72.dp)
-                .padding(horizontal = 28.dp, vertical = 20.dp),
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                TvUpdateBanner(vm, onInstallApk)
-                StatusBanner(vm.statusMessage)
-                when (vm.navTab) {
-                    TvNavTab.Home -> TvHomeScreen(vm)
-                    TvNavTab.Search -> TvSearchScreen(vm, onLaunchVoice)
-                    TvNavTab.WatchParty -> TvWatchPartyScreen(vm, onShareText)
-                    TvNavTab.Continue -> TvContinueScreen(vm)
-                    TvNavTab.MyList -> TvMyListScreen(vm)
-                    TvNavTab.Plugins -> TvPluginsScreen(vm)
-                    TvNavTab.Settings -> TvSettingsScreen(vm, appVersion, onInstallApk)
-                }
-            }
-        }
-        TvNavRail(
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0f to Color(0xFF190C11),
+                    0.38f to TvColors.Background,
+                    1f to Color(0xFF090507),
+                ),
+            ),
+    ) {
+        TvTopGlassBar(
             selected = vm.navTab,
-            expanded = railFocused,
             hasUpdate = vm.availableUpdate != null,
-            onFocusChange = { railFocused = it },
             onSelect = { vm.selectTab(it) },
             onVoice = onLaunchVoice,
-            modifier = Modifier.align(Alignment.CenterStart).zIndex(10f),
         )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 32.dp, vertical = 12.dp),
+        ) {
+            TvUpdateBanner(vm, onInstallApk)
+            StatusBanner(vm.statusMessage)
+            when (vm.navTab) {
+                TvNavTab.Home -> TvHomeScreen(vm)
+                TvNavTab.Search -> TvSearchScreen(vm, onLaunchVoice)
+                TvNavTab.WatchParty -> TvWatchPartyScreen(vm, onShareText)
+                TvNavTab.Continue -> TvContinueScreen(vm)
+                TvNavTab.MyList -> TvMyListScreen(vm)
+                TvNavTab.Plugins -> TvPluginsScreen(vm)
+                TvNavTab.Settings -> TvSettingsScreen(vm, appVersion, onInstallApk)
+            }
+        }
     }
 }
 
@@ -231,9 +239,16 @@ private fun PhoneNavLayout(
     }
 
     Scaffold(
-        containerColor = TvColors.Background,
+        containerColor = Color.Transparent,
+        modifier = Modifier.fillMaxSize().background(
+            Brush.verticalGradient(
+                0f to Color(0xFF190C11),
+                0.36f to TvColors.Background,
+                1f to Color(0xFF090507),
+            ),
+        ),
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth().background(TvColors.Background).statusBarsPadding()) {
+            Column(modifier = Modifier.fillMaxWidth().background(Color(0xE8140C10)).statusBarsPadding()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -257,18 +272,21 @@ private fun PhoneNavLayout(
                             onClick = { vm.selectTab(TvNavTab.WatchParty) },
                         )
                     }
-                    IconButton(onClick = onLaunchVoice) {
-                        Icon(Icons.Rounded.Mic, contentDescription = "Voice Search", tint = TvColors.TextSecondary)
+                    IconButton(
+                        onClick = onLaunchVoice,
+                        modifier = Modifier.size(38.dp).appleTvGlass(CircleShape),
+                    ) {
+                        Icon(Icons.Rounded.Mic, contentDescription = "Voice Search", tint = TvColors.Text, modifier = Modifier.size(19.dp))
                     }
                 }
                 HorizontalDivider(color = TvColors.Hairline)
             }
         },
         bottomBar = {
-            Column {
+            Column(Modifier.background(Color(0xF2120A0E))) {
                 TvUpdateBanner(vm, onInstallApk, compact = true)
                 HorizontalDivider(color = TvColors.Hairline)
-                NavigationBar(containerColor = TvColors.Background, tonalElevation = 0.dp) {
+                NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
                     PhoneTab.entries.forEach { tab ->
                         val selected = activePhoneTab == tab
                         NavigationBarItem(
@@ -282,12 +300,18 @@ private fun PhoneNavLayout(
                                     PhoneTab.More -> vm.selectTab(if (moreSubTab == 0) TvNavTab.Plugins else TvNavTab.Settings)
                                 }
                             },
-                            icon = { Icon(tab.icon, contentDescription = tab.label, tint = if (selected) TvColors.Accent else TvColors.TextMuted) },
+                            icon = {
+                                Icon(
+                                    tab.icon,
+                                    contentDescription = tab.label,
+                                    tint = if (selected) TvColors.OnPrimarySurface else TvColors.TextMuted,
+                                )
+                            },
                             label = {
                                 val badge = if (tab == PhoneTab.More && vm.availableUpdate != null) " •" else ""
                                 Text("${tab.label}$badge", fontSize = 11.sp, color = if (selected) TvColors.Text else TvColors.TextMuted)
                             },
-                            colors = NavigationBarItemDefaults.colors(indicatorColor = TvColors.SurfaceHigh),
+                            colors = NavigationBarItemDefaults.colors(indicatorColor = TvColors.PrimarySurface),
                         )
                     }
                 }
@@ -384,66 +408,67 @@ private fun StatusBanner(message: String?) {
 }
 
 @Composable
-private fun TvNavRail(
+private fun TvTopGlassBar(
     selected: TvNavTab,
-    expanded: Boolean,
     hasUpdate: Boolean,
-    onFocusChange: (Boolean) -> Unit,
     onSelect: (TvNavTab) -> Unit,
     onVoice: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxHeight()
-            .width(if (expanded) 188.dp else 72.dp)
-            .background(if (expanded) Color(0xF5141418) else TvColors.Surface)
-            .let { if (expanded) it.border(1.dp, TvColors.Outline) else it }
-            .onFocusChanged { onFocusChange(it.hasFocus) }
-            .padding(vertical = 20.dp, horizontal = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    val items: List<Pair<TvNavTab, ImageVector>> = listOf(
+        TvNavTab.Home to Icons.Rounded.Home,
+        TvNavTab.Search to Icons.Rounded.Search,
+        TvNavTab.WatchParty to Icons.Rounded.Group,
+        TvNavTab.Continue to Icons.Rounded.History,
+        TvNavTab.MyList to Icons.Rounded.Bookmark,
+        TvNavTab.Plugins to Icons.Rounded.Extension,
+        TvNavTab.Settings to Icons.Rounded.Settings,
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
-            text = if (expanded) "DEVUZ" else "D",
+            text = "DEVUZ",
             color = TvColors.Accent,
-            fontSize = 18.sp,
+            fontSize = 19.sp,
             fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier.padding(start = 8.dp, bottom = 12.dp),
+            letterSpacing = 1.2.sp,
         )
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Row(
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .appleTvGlass(RoundedCornerShape(50))
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items.forEach { (tab, icon) ->
+                    val suffix = if (tab == TvNavTab.Settings && hasUpdate) " •" else ""
+                    TvFocusButton(
+                        onClick = { onSelect(tab) },
+                        selected = selected == tab,
+                        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(icon, contentDescription = tab.label, modifier = Modifier.size(16.dp))
+                            Text("${tab.label}$suffix", fontSize = 12.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
         TvFocusButton(
             onClick = onVoice,
             accent = true,
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Rounded.Mic, contentDescription = "Voice Search", modifier = Modifier.size(20.dp))
-                if (expanded) Text("Voice", fontSize = 14.sp, maxLines = 1)
-            }
-        }
-        val items: List<Pair<TvNavTab, ImageVector>> = listOf(
-            TvNavTab.Home to Icons.Rounded.Home,
-            TvNavTab.Search to Icons.Rounded.Search,
-            TvNavTab.WatchParty to Icons.Rounded.Group,
-            TvNavTab.Continue to Icons.Rounded.History,
-            TvNavTab.MyList to Icons.Rounded.Bookmark,
-            TvNavTab.Plugins to Icons.Rounded.Extension,
-            TvNavTab.Settings to Icons.Rounded.Settings,
-        )
-        items.forEach { (tab, icon) ->
-            TvFocusButton(
-                onClick = { onSelect(tab) },
-                selected = selected == tab,
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(icon, contentDescription = tab.label, modifier = Modifier.size(20.dp))
-                    if (expanded) {
-                        val suffix = if (tab == TvNavTab.Settings && hasUpdate) " •" else ""
-                        Text("${tab.label}$suffix", fontSize = 14.sp, maxLines = 1)
-                    }
-                }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Rounded.Mic, contentDescription = "Voice Search", modifier = Modifier.size(17.dp))
+                Text("Voice", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }
@@ -500,12 +525,15 @@ private fun TvHomeScreen(vm: TvViewModel) {
                 else vm.openDetail(hero.provider, hero.url, hero.title, hero.posterUrl)
             }
             item {
+                val heroShape = RoundedCornerShape(20.dp)
+                val heroShadow = Shadow(Color.Black.copy(alpha = 0.65f), Offset(0f, 2f), 10f)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (isTv) 230.dp else 210.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .height(if (isTv) 286.dp else 242.dp)
+                        .clip(heroShape)
                         .background(TvColors.Surface)
+                        .border(1.dp, TvColors.Hairline, heroShape)
                         .let { if (isTv) it else it.clickable { onHeroAction() } },
                 ) {
                     if (!hero.posterUrl.isNullOrBlank()) {
@@ -521,7 +549,7 @@ private fun TvHomeScreen(vm: TvViewModel) {
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    colors = listOf(Color(0x220B0B0E), Color(0xAA0B0B0E), Color(0xF50B0B0E))
+                                    colors = listOf(Color(0x1A0E090B), Color(0x9C0E090B), Color(0xF50E090B))
                                 )
                             ),
                     )
@@ -531,28 +559,35 @@ private fun TvHomeScreen(vm: TvViewModel) {
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(10.dp)
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xAA000000)),
+                                .size(32.dp)
+                                .appleTvGlass(CircleShape),
                         ) {
                             Icon(Icons.Rounded.Close, contentDescription = "Remove from history", tint = TvColors.Text, modifier = Modifier.size(16.dp))
                         }
                     }
                     Column(
-                        modifier = Modifier.align(Alignment.BottomStart).padding(18.dp),
+                        modifier = Modifier.align(Alignment.BottomStart).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(hero.badge.uppercase(), color = TvColors.AccentHover, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
-                        Text(hero.title, color = TvColors.Text, fontSize = if (isTv) 24.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(hero.badge.uppercase(), color = TvColors.AccentHover, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
+                        Text(
+                            hero.title,
+                            color = TvColors.Text,
+                            fontSize = if (isTv) 26.sp else 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = androidx.compose.ui.text.TextStyle(shadow = heroShadow),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
                             TvFocusButton(
                                 onClick = onHeroAction,
                                 accent = true,
                                 enabled = vm.loadingPlayData == null,
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Text(if (hero.resumeEntry != null) "Resume" else "Open", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
